@@ -38,6 +38,8 @@ jobs:
           cp website/manifest.json site/manifest.json
           cp website/firmware/wizards-keep-merged.bin site/firmware/wizards-keep-merged.bin
           cp README.md site/README.md
+          mkdir -p site/sd
+          (cd sd && zip -r -X ../site/sd/wizards-keep-sd-card.zip wizkeep)
       - uses: actions/upload-artifact@v4
         with:
           name: wizards-keep-firmware
