@@ -162,16 +162,42 @@ void Game::drawWorld() {
     int r = (int)(3 + (0.6f - markerT) * 14);
     gfx.ring((int)markerX - cx, (int)markerY - cy, r, ui::GOLD);
   }
-  // night defences' footprints (traps lie flat)
+  // the defences' ground: fire runes, the creatures' route while building, placement hints, reach rings
   if (cur == MAP_GROUNDS) {
     for (int k = 0; k < s.nDefs; k++) {
       DefState &d = s.defs[k];
+      if (d.type != DF_FIRERUNE) continue;
       int x = d.tx * TILE - cx, y = d.ty * TILE - cy;
-      if (d.type == DF_FIRERUNE) {
-        uint16_t c = d.charges ? 0xFC60 : 0x6182;
-        gfx.ring(x + 8, y + 10, 6, c); gfx.ring(x + 8, y + 10, 4, c);
-        gfx.line(x + 4, y + 10, x + 12, y + 10, c); gfx.line(x + 8, y + 6, x + 8, y + 14, c);
+      bool off = defRt[k].frozenT > 0;
+      uint16_t c = off ? 0x6182 : (defRt[k].fireT > 0 ? 0xFFE0 : 0xFC60);
+      gfx.ring(x + 8, y + 10, 6, c); gfx.ring(x + 8, y + 10, 4, c);
+      gfx.line(x + 4, y + 10, x + 12, y + 10, c); gfx.line(x + 8, y + 6, x + 8, y + 14, c);
+      if (!off && night) gfx.glow(x + 8, y + 10, 10, 255, 120, 30, 60);
+      for (int l = 1; l < d.level; l++) gfx.fill(x + 3 + l * 4, y + 15, 3, 2, ui::GOLD);
+    }
+    if (night && (nightPhase == 0 || placing)) {
+      // where they'll walk: red dots on the route
+      int ty0 = clampi(cy / TILE, 0, m.h - 1), ty1 = clampi((cy + SCR_H) / TILE + 1, 0, m.h - 1);
+      int tx0 = clampi(cx / TILE, 0, m.w - 1), tx1 = clampi((cx + SCR_W) / TILE + 1, 0, m.w - 1);
+      for (int ty = ty0; ty <= ty1; ty++)
+        for (int tx = tx0; tx <= tx1; tx++) {
+          if (routeMask[ty * m.w + tx] != 1) continue;
+          int phase = ((tx + ty) + (int)(tsec * 6)) % 4;
+          gfx.fillA(tx * TILE + 6 - cx, ty * TILE + 6 - cy, 4, 4, 0xF800, phase == 0 ? 230 : 130);
+        }
+      if (placing) {
+        // green where it can go
+        for (int ty = ty0; ty <= ty1; ty++)
+          for (int tx = tx0; tx <= tx1; tx++)
+            if (canPlace(placing - 1, tx, ty)) gfx.fillA(tx * TILE + 1 - cx, ty * TILE + 1 - cy, 14, 14, 0x07E0, 60);
       }
+    }
+    if (panel == P_TOWER && selDef >= 0 && selDef < s.nDefs) {
+      DefState &d = s.defs[selDef];
+      int x = d.tx * TILE + 8 - cx, y = d.ty * TILE + 14 - cy;
+      int r = (int)defRange(d);
+      if (DEFENCES[d.type].kind == DK_TOWER) { gfx.ring(x, y - 8, r, ui::GOLD); gfx.ring(x, y - 8, r - 1, ui::GOLD); }
+      gfx.rect(d.tx * TILE - cx, d.ty * TILE - cy, 16, 16, ui::GOLD);
     }
   }
   // ---- sort everything with feet ----
@@ -324,16 +350,24 @@ void Game::drawWorld() {
       }
       case D_DEF: {
         DefState &d = s.defs[it.i];
+        const DefenceDef &dd = DEFENCES[d.type];
         int x = d.tx * TILE + 8 - cx, y = d.ty * TILE + 15 - cy;
-        uint16_t spr = DEFENCES[d.type].sprite;
+        uint16_t spr = dd.sprite;
+        bool broken = dd.kind == DK_BLOCK && d.hp <= 0;
         gfx.shadow(x, y, 7, 2, 80);
-        gfx.sprFeet(spr, x, y, false, gfx.lutWorld, defRt[it.i].flash > 0 ? 180 : 0);
-        if (defRt[it.i].frozenT > 0) gfx.sprSilhouette(spr, x - SPRITES[spr].w / 2, y - SPRITES[spr].h, false, 0x9F7F, 120);
-        if (DEFENCES[d.type].hp && d.hp < DEFENCES[d.type].hp) {
+        if (broken) { gfx.fill(x - 7, y - 4, 5, 3, lit(rgb565(120, 90, 60))); gfx.fill(x + 1, y - 3, 6, 3, lit(rgb565(100, 74, 50))); break; }
+        // frost shards hum with cold
+        if (d.type == DF_FROST && night && defRt[it.i].frozenT <= 0) gfx.glow(x, y - 8, 22 + d.level * 3, 120, 180, 255, 50);
+        int bounce = defRt[it.i].fireT > 0 ? 1 : 0;
+        gfx.sprFeet(spr, x, y - bounce, false, gfx.lutWorld, defRt[it.i].flash > 0 ? 180 : 0);
+        if (defRt[it.i].frozenT > 0) gfx.sprSilhouette(spr, x - SPRITES[spr].w / 2, y - SPRITES[spr].h, false, 0x9F7F, 130);
+        if (dd.kind == DK_BLOCK && d.hp < dd.hp * d.level) {
           gfx.fill(x - 8, y + 1, 16, 2, ui::INK);
-          gfx.fill(x - 8, y + 1, 16 * d.hp / DEFENCES[d.type].hp, 2, ui::GOOD);
+          gfx.fill(x - 8, y + 1, 16 * d.hp / (dd.hp * d.level), 2, ui::GOOD);
         }
-        if (d.type == DF_SNARE && !night) {}
+        // level pips
+        for (int l = 1; l < d.level; l++) gfx.fill(x - 6 + l * 4, y - SPRITES[spr].h - 4, 3, 3, ui::GOLD);
+        if (d.type == DF_WARD && defRt[it.i].fireT > 0) gfx.glow(x, y - SPRITES[spr].h + 4, 10, 140, 160, 255, 120);
         break;
       }
       case D_PICK: {
@@ -417,6 +451,7 @@ void Game::drawWorld() {
 
 void Game::draw() {
   setLighting();
+  if (skipWorldDraw) return;
   gfx.noClip();
   if (panel == P_TITLE) {
     // the title: the keep at dusk

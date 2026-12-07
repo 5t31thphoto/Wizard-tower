@@ -3,7 +3,7 @@
 CHARS: index in art/extracted/chars (cut from the raw character sheet) -> sprite name.
 WORLD: index in art/extracted/world (cut from the raw world sheet) -> name, scale.
 RECTS: things cut straight from the raw world sheet by rectangle (the buildings).
-ITEMS: index in the pack's sprites/items folder -> icon name (16x16).
+ITEMS: index in the pack's sprites/items folder -> icon name (24x24).
 TILES: ground textures made tileable from swatches on the world sheet.
 """
 CHAR_SCALE = 0.21       # world size: the wizard stands ~35 px tall
@@ -79,16 +79,24 @@ RECTS = {
 }
 # the pack's items folder (16x16 icons)
 ITEMS = {
-    133: 'apple', 105: 'redcap', 47: 'violetcap', 113: 'bluecap', 128: 'tancap', 78: 'glowcap', 66: 'pinkcap',
-    114: 'pumpkin', 115: 'grapes', 83: 'nightberry', 135: 'sage', 138: 'herb_sprig', 112: 'herb_bundle', 94: 'mandrake',
-    121: 'twigs', 136: 'log', 38: 'bone', 74: 'skull', 61: 'horned_skull', 65: 'violet_skull', 106: 'eye',
-    92: 'amethyst', 123: 'ruby', 145: 'ruby_b', 146: 'sapphire', 147: 'quartz', 148: 'starstone', 97: 'moonstone',
-    90: 'frost_crystal', 98: 'potion_violet', 129: 'potion_green', 130: 'potion_teal', 131: 'potion_pink',
-    149: 'potion_amber', 126: 'jar_green', 127: 'jar_moss', 53: 'scroll', 103: 'scroll_b', 117: 'scroll_c', 23: 'book_red',
-    28: 'book_violet', 75: 'pouch', 99: 'pouch_b', 89: 'amber', 125: 'star_charm', 122: 'amulet', 67: 'amulet_green',
-    63: 'compass', 71: 'voodoo', 72: 'cage', 104: 'feather', 22: 'ember', 35: 'redberry', 107: 'grapes_b', 137: 'firebloom',
-    139: 'sunbloom', 70: 'sapling', 102: 'skull_b', 16: 'jar_stars', 4: 'hourglass_i', 25: 'orb', 9: 'hourglass_v',
-    45: 'void_ring', 50: 'pumpkin_b', 116: 'amethyst_b', 82: 'clockwork', 111: 'wing', 88: 'barrel_i', 34: 'brazier',
+    # gathered and grown
+    121: 'rowan', 136: 'oak', 135: 'vervain', 105: 'fly_agaric', 128: 'inkcap', 258: 'foxfire', 203: 'bolete',
+    137: 'hawthorn', 115: 'belladonna', 133: 'apple', 101: 'mandrake', 211: 'moonwort', 270: 'salamander_lily',
+    271: 'st_johns_wort', 104: 'owl_feather', 89: 'amber', 147: 'rock_crystal', 92: 'amethyst', 146: 'rimestone',
+    97: 'moonstone', 114: 'pumpkin', 208: 'myrtle',
+    # the night's leavings
+    38: 'knucklebone', 253: 'skull', 126: 'ectoplasm', 22: 'ember', 106: 'eye', 125: 'star_iron', 189: 'draconite',
+    169: 'pinion', 267: 'horn',
+    # seed
+    75: 'seed_vervain', 110: 'seed_pumpkin', 140: 'seed_moonwort', 186: 'seed_belladonna', 223: 'seed_foxfire', 262: 'seed_lily',
+    # the cauldron's work
+    245: 'balm', 236: 'aether', 224: 'dwale', 193: 'jovial', 241: 'salamander_tincture', 195: 'philtre', 225: 'collyrium',
+    164: 'aurum', 178: 'lantern', 151: 'caput', 220: 'theriac', 273: 'weapon_salve', 250: 'witch_bottle', 243: 'aqua_vitae',
+    235: 'moly', 268: 'corpse_candle',
+    # charms
+    72: 'snare', 214: 'kenaz', 163: 'herm', 90: 'rime_shard', 33: 'palisade', 47: 'censer', 85: 'sigil',
+    # keepsakes and the spell familiar
+    117: 'letter', 27: 'compass', 4: 'hourglass', 82: 'clockwork', 62: 'tome', 132: 'familiar',
 }
 # ground textures: name -> world index or rect, plus darkening
 TILES = {

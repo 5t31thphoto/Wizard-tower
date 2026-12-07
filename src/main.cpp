@@ -3,6 +3,10 @@
 // screen in DMA strips, turns touches into taps, plays tones and keeps the save in NVS.
 #include <M5Unified.h>
 #include <Preferences.h>
+#ifdef WK_SPRITES_ON_SD
+#include <SD.h>
+#include <SPI.h>
+#endif
 #include <esp_heap_caps.h>
 #include "game/game.h"
 
@@ -30,6 +34,30 @@ bool saveBlob(const void *data, size_t len) {
   return n == len;
 }
 
+void *bigAlloc(size_t len) {
+  void *p = heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : malloc(len);
+}
+void bigFree(void *p) { free(p); }
+
+long readFile(const char *path, void *buf, size_t max) {
+#ifdef WK_SPRITES_ON_SD
+  static bool sdUp = false;
+  if (!sdUp) sdUp = SD.begin(GPIO_NUM_4, SPI, 25000000);
+  if (!sdUp) return -1;
+  File f = SD.open(path, FILE_READ);
+  if (!f) return -1;
+  long n = (long)f.read((uint8_t *)buf, max);
+  f.close();
+  return n;
+#else
+  (void)path; (void)buf; (void)max;
+  return -1;
+#endif
+}
+
+void present();   // defined below
+
 bool loadBlob(void *data, size_t len) {
   prefs.begin("wizkeep", true);
   size_t have = prefs.getBytesLength("save");
@@ -53,6 +81,10 @@ static void push() {
   M5.Display.endWrite();
 }
 
+namespace plat {
+void present() { push(); }
+}
+
 // touch: a tap is a press and release that didn't wander far
 static bool wasDown = false;
 static int downX = 0, downY = 0, lastX = 0, lastY = 0;
@@ -62,7 +94,7 @@ void setup() {
   auto cfg = M5.config();
   cfg.clear_display = true;
   M5.begin(cfg);
-  M5.Display.setRotation(0);
+  M5.Display.setRotation(0);   // landscape on the Core2 with current M5GFX (was 1 with older versions)
   M5.Display.setBrightness(170);
   M5.Speaker.setVolume(90);
   frame = (uint16_t *)heap_caps_malloc(SCR_W * SCR_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

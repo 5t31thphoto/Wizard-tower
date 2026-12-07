@@ -89,28 +89,46 @@ customer (or the counter) to serve them.
   it grows back in two or three days. Gathering takes 10 minutes, chopping 20. The deep wood and
   the crystal hollow open through research and a certain fairy ring.
 - **The bed.** After noon, rest until dusk.
+- **The market stall** by the road sells seeds and supplies; the **greenhouse** gives a few
+  seedlings once a day.
 
-**By night** the portal opens and things come for the keep. You get 40 seconds to place
-defences (Build: snares, fire runes, ward totems, frost shards, barricades, spore mines) on the
-path. The red dots show where they will walk. Tap **Start**, or wait. Then:
+**By night** the keep becomes a tower defense. Creatures come out of the old portal and along
+the road in waves, following the shortest route to the keep door (shown as red dots while you
+build). Anything that reaches the door costs the keep health; lose it all and the keep is breached.
 
-- The wizard bolts whatever is closest; tap a creature to focus on it.
-- Tap a spell button, then the ground, to cast. Frost Nova and Familiar go off at once.
-- Healing Draughts, Mana Tonics and Starfall Charms show up as quick buttons when you have them.
-- Sneak goblins steal gold and run for the road; catch them to get it back.
-- Every fifth night a boss comes.
-- At dawn everything left lying about is swept up, and you get the night's spoils.
+- Between waves you build. Hermetic Wards, Rime Shards and Puffball Censers stand beside the route;
+  Blackthorn Snares, Kenaz Runes and Rowan Palisades go on it. Each costs essence (purple, top bar), or nothing
+  if you brewed its charm by day. Tap a green tile to place one.
+- Tap a placed defence to upgrade it (up to level 3) or remove it. Defences stay from night to night.
+- The preview shows what the next wave brings. **Send now** starts it early for bonus essence.
+- The wizard fights too: he bolts whatever is closest (tap a creature to focus it), holds back up to
+  three at once, and casts spells you've studied. Speed x1/x2 is top right.
+- Every fifth night a boss comes. Dawn sums up the night and its spoils.
 
 Renown comes from serving, quests and surviving. Each renown level teaches a recipe, and every
 second level brings stranger visitors (and worse nights). The cast runs from the village baker,
 through hedge witches, fox folk and moth witches, out to dragons and things from beyond.
 
-**Buttons:** A = Bag, B = Journal, C = close / cancel.
+The journal's **Grimoire** holds the wizard's notes on everything you've come across: what it
+is, what it's for, and the recipe if you know it.
+
+**Buttons:** by day A = Bag, B = Journal, C = close. By night A = build/spells bar, B = speed, C = cancel.
 
 **Saving:** saved automatically each morning, after research and every 45 seconds. Pick
 *Continue* on the title screen to carry on.
 
 ## Building
+
+**The game's pictures live on the SD card.** The default build (`-DWK_SPRITES_ON_SD` in
+`platformio.ini`) keeps them out of the firmware and loads `/wizkeep/sprites.z` from the card at
+boot. The boot splash is in flash and shows while the card is read.
+
+- **Get the file:** the website's **Download SD Card Files** button, or copy `sd/wizkeep/` from the repo.
+- **Put it on the card:** unzip onto the root of the microSD card (FAT32). Do it again whenever the
+  art changes.
+- **No card, or the wrong file:** the splash says so.
+
+Remove the flag to build the pictures into the firmware instead (compressed, about 370 KB more).
 
 ```
 pio run -e m5stack-core2                       # firmware
@@ -131,8 +149,14 @@ tools/host/wkhost script.txt outdir [save.bin]
 
 Script lines: `wait <s>`, `tap <x> <y>`, `btn A|B|C`, `shot <name>`, `tapobj <kind> <n>`,
 `status`, `dbg`, `cheat gold|level|minute|night|nights|spells|all|map|visitor|research <n>`.
-`tools/host/fuzz.cpp` is a soak test (thousands of random taps across days and nights); build it
-with `-fsanitize=address,undefined` to catch memory errors.
+`tools/host/soak.cpp` is the soak test: it taps every tile of every map, uses every interactive
+object, runs idle nights, then lets a bot play for weeks of game time, checking every frame that the
+wizard is never inside anything, nobody gets stuck and every night ends:
+
+```
+g++ -std=gnu++11 -O2 -fsanitize=address,undefined -o soak tools/host/soak.cpp src/game/*.cpp src/gen/*.cpp -lm
+./soak 20
+```
 
 ## Layout
 
@@ -148,15 +172,19 @@ src/game/draw.cpp     world drawing, lighting, effects
 src/game/ui.cpp       top bar, panels, dialogue, night controls
 src/gen/assets.*      generated sprites, palette and font (do not edit; see below)
 tools/assets/         extract_raw.py, catalog.py, build_assets.py
-tools/host/           PC harness and soak test
+tools/host/           PC harness, soak test
+tools/devpack/        internal review pack: annotated maps and screens + write-up (docs/dev)
+tools/website/        puts the screenshots into website/index.html
 art/reference/        the raw character and world sheets
-art/extracted/        clean cut-outs from the raw sheets
-art/pack/             the original asset pack (only its item icons are used)
+art/items/            the item icons the game uses (from the original asset pack)
+art/extracted/        cut-outs from the raw sheets (generated, not kept in the repo)
 ```
 
 ## Art
 
 Characters and world objects are cut straight from the raw sheets in `art/reference` (the
-pack's own extractions were unreliable). Item icons come from the pack. See
+pack's own extractions were unreliable). Item icons come from the pack (`art/items`). See
 `docs/ASSET_PIPELINE.md`.
+
+Screenshots: `docs/screens`. Internal review pack: `docs/dev`.
 

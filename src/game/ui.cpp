@@ -22,7 +22,7 @@ void Game::itemIcon(int item, int x, int y, int n) {
   if (item <= 0 || item >= IT_COUNT) return;
   gfx.sprBox(ITEMS[item].sprite, x, y, 16, 16);
   if (n >= 0) {
-    char b[8]; snprintf(b, sizeof(b), "%d", n);
+    char b[12]; snprintf(b, sizeof(b), "%d", n);
     gfx.textShadow(x + 16 - gfx.textW(b) + 3, y + 8, b, 0xFFFF);
   }
 }
@@ -69,9 +69,15 @@ void Game::hud() {
     gfx.fill(18, 15, 70, 2, 0x2104);
     gfx.fill(18, 15, (int)(70 * f), 2, dusk ? 0xFC60 : 0xFEA0);
   }
-  coinIcon(124, 4);
+  coinIcon(104, 4);
   snprintf(b, sizeof(b), "%u", (unsigned)s.gold);
-  gfx.textShadow(138, 4, b, ui::GOLD);
+  gfx.textShadow(118, 4, b, ui::GOLD);
+  if (night) {
+    // essence: the night's building currency
+    gfx.fill(164, 4, 3, 10, 0xC41F); gfx.fill(162, 7, 7, 4, 0xC41F); gfx.fill(165, 5, 1, 3, 0xF7BF);
+    snprintf(b, sizeof(b), "%d", essence);
+    gfx.textShadow(173, 4, b, 0xD45F);
+  }
   // renown
   snprintf(b, sizeof(b), "Lv %d", s.level);
   gfx.textShadow(214, 4, b, 0xC69F);
@@ -90,6 +96,7 @@ void Game::drawUi() {
   // hardware buttons
   if (in.btnC) {
     if (placing) { placing = 0; }
+    else if (panel == P_TOWER) { panel = P_NONE; selDef = -1; }
     else if (spellArmed >= 0) spellArmed = -1;
     else if (panel == P_DIALOG) { /* answer on screen */ }
     else if (panel != P_SUMMARY) panel = P_NONE;
@@ -99,7 +106,11 @@ void Game::drawUi() {
     if (in.btnA) { panel = P_BAG; scroll = 0; sel = -1; tab = 0; }
     else if (in.btnB) { panel = P_JOURNAL; scroll = 0; tab = 0; sel = -1; }
   }
-  if (night && panel == P_NONE) nightHud();
+  if (night && panel == P_NONE) {
+    if (in.btnA) barMode ^= 1;
+    if (in.btnB) nightSpeed = nightSpeed == 1 ? 2 : 1;
+    nightHud();
+  }
   if (!night && panel == P_NONE) {
     if (btn(214, 210, 48, 26, "Bag")) { panel = P_BAG; scroll = 0; sel = -1; tab = 0; }
     if (btn(266, 210, 50, 26, "Journal")) { panel = P_JOURNAL; scroll = 0; tab = 0; sel = -1; }
@@ -115,7 +126,7 @@ void Game::drawUi() {
   for (int i = 0; i < nToasts; i++) {
     Toast &t = toasts[i];
     int w = gfx.textW(t.txt) + (t.icon != 0xFFFF ? 24 : 10);
-    int x = (SCR_W - w) / 2, y = 22 + i * 19;
+    int x = (SCR_W - w) / 2, y = (night ? 104 : 22) + i * 19;
     int a = t.t < 0.4f ? (int)(t.t / 0.4f * 220) : 220;
     gfx.fillA(x, y, w, 17, ui::INK, a);
     gfx.rect(x, y, w, 17, ui::EDGE_D);
@@ -140,6 +151,8 @@ void Game::drawUi() {
     case P_DIALOG: panelDialog(); break;
     case P_SUMMARY: panelSummary(); break;
     case P_CONFIRM: panelConfirm(); break;
+    case P_TOWER: panelTower(); break;
+    case P_MARKET: panelMarket(); break;
     default: break;
   }
   // nothing under an open panel takes taps
@@ -173,7 +186,7 @@ static bool pager(Game &g, int x, int y, int &first, int perPage, int n) {
   bool changed = false;
   if (n <= perPage) return false;
   if (g.btn(x, y, 30, 24, "<", first > 0)) { first -= perPage; changed = true; }
-  char b[16]; snprintf(b, sizeof(b), "%d/%d", first / perPage + 1, (n + perPage - 1) / perPage);
+  char b[24]; snprintf(b, sizeof(b), "%d/%d", first / perPage + 1, (n + perPage - 1) / perPage);
   gfx.textCenter(x + 52, y + 7, b, ui::DIM);
   if (g.btn(x + 74, y, 30, 24, ">", first + perPage < n)) { first += perPage; changed = true; }
   if (first < 0) first = 0;
@@ -184,7 +197,7 @@ static bool pager(Game &g, int x, int y, int &first, int perPage, int n) {
 void Game::panelBag() {
   title(night ? "Bag - night" : "Bag");
   if (closeBox(*this)) { panel = P_NONE; return; }
-  static const char *TABS[] = {"All", "Gathered", "Brews", "Charms"};
+  static const char *TABS[] = {"All", "Found", "Brews", "Charms"};
   for (int t = 0; t < 4; t++) if (btn(PX + 80 + t * 56, PY + 2, 52, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
   uint8_t list[IT_COUNT]; int n = 0;
   for (int i = 1; i < IT_COUNT; i++) {
@@ -207,16 +220,24 @@ void Game::panelBag() {
     char b[32]; snprintf(b, sizeof(b), "worth %d", ITEMS[sel].value);
     gfx.text(PX + PW - 14 - gfx.textW(b), y + 3, b, ui::DIM);
     gfx.wrap(PX + 42, y + 16, 180, ITEMS[sel].desc, ui::TEXT, 11, 3);
+    if (!night && btn(PX + PW - 76, y + 22, 64, 26, "Notes")) {
+      int it = sel;
+      panel = P_JOURNAL; tab = 1; sel = it;
+      // turn to the page it's on
+      int idx = 0; for (int i = 1; i < it; i++) if (inGrimoire(i)) idx++;
+      scroll = idx / 16 * 16;
+      return;
+    }
     if (night) {
       bool usable = sel == IT_HEAL || sel == IT_MANA || sel == IT_STARFALL || sel == IT_FIRETONIC;
       int df = -1; for (int d = 0; d < DF_COUNT; d++) if (DEFENCES[d].item == sel) df = d;
-      if (df >= 0 && nightPhase == 0 && btn(PX + PW - 76, y + 22, 64, 26, "Place")) { placing = (uint8_t)sel; panel = P_NONE; toast("Tap the ground to place it."); }
+      if (df >= 0 && btn(PX + PW - 76, y + 22, 64, 26, "Place")) { placing = (uint8_t)(df + 1); panel = P_NONE; barMode = 1; }
       if (usable && btn(PX + PW - 76, y + 22, 64, 26, "Use")) {
         takeItem(sel, 1);
         if (sel == IT_HEAL) { wizHp = fminf(wizMax, wizHp + wizMax * 0.6f); keepHp = fminf(keepMax, keepHp + 10); }
         if (sel == IT_MANA) mana = manaMax;
         if (sel == IT_FIRETONIC) for (int i = 0; i < 64; i++) if (en[i].alive && dist2(en[i].x, en[i].y, wiz.x, wiz.y) < 60 * 60) hurtEnemy(i, 30, false);
-        if (sel == IT_STARFALL) { for (int i = 0; i < 64; i++) if (en[i].alive) { addFx(FX_BURST, en[i].x, en[i].y - 10, 0xFFE0, nullptr, 0.8f); hurtEnemy(i, 80, false); } say("Starfall!"); }
+        if (sel == IT_STARFALL) { for (int i = 0; i < 64; i++) if (en[i].alive) { addFx(FX_BURST, en[i].x, en[i].y - 10, 0xFFE0, nullptr, 0.8f); hurtEnemy(i, 80, false); } say("The stars answer!"); }
         plat::sound(SND_SPELL);
         panel = P_NONE;
       }
@@ -261,7 +282,7 @@ void Game::panelBrew() {
     gfx.text(PX + 130, PY + 194, b, ui::DIM);
   } else {
     // three slots, the ingredients below
-    gfx.text(PX + 12, PY + 28, "Mix up to three things and see what happens.", ui::DIM);
+    gfx.text(PX + 12, PY + 28, "Two or three things in the pot. See what comes of it.", ui::DIM);
     for (int q = 0; q < 3; q++) {
       int x = PX + 12 + q * 40, y = PY + 44;
       gfx.fill(x, y, 34, 30, ui::INK);
@@ -345,7 +366,7 @@ void Game::panelPlant() {
 
 // ------------------------------------------------------------------ the bookcase: research
 void Game::panelResearch() {
-  title("Bookcase - research");
+  title("The bookcase");
   if (closeBox(*this)) { panel = P_NONE; return; }
   for (int k = 0; k < 4; k++) {
     int r = scroll + k;
@@ -381,8 +402,8 @@ void Game::panelResearch() {
 void Game::panelJournal() {
   title("Journal");
   if (closeBox(*this)) { panel = P_NONE; return; }
-  static const char *TABS[] = {"Quests", "Recipes", "Folk", "Night"};
-  for (int t = 0; t < 4; t++) if (btn(PX + 72 + t * 56, PY + 2, 52, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
+  static const char *TABS[] = {"Quests", "Grimoire", "Folk", "Night"};
+  for (int t = 0; t < 4; t++) if (btn(PX + 66 + t * 54, PY + 2, 52, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
   char b[96];
   if (tab == 0) {
     int y = PY + 26, shown = 0;
@@ -396,35 +417,53 @@ void Game::panelJournal() {
       gfx.textShadow(PX + 12, y, b, c);
       if (st.state == 1) {
         int left = st.due - s.day;
-        snprintf(b, sizeof(b), "Bring %d %s - you have %d. %d day%s left.", QUESTS[q].count, ITEMS[QUESTS[q].item].name, have(QUESTS[q].item), left, left == 1 ? "" : "s");
+        snprintf(b, sizeof(b), "Bring %d %s (have %d), %d day%s left", QUESTS[q].count, ITEMS[QUESTS[q].item].name, have(QUESTS[q].item), left, left == 1 ? "" : "s");
         gfx.sprBox(ITEMS[QUESTS[q].item].sprite, PX + 12, y + 12, 14, 14);
-        gfx.text(PX + 30, y + 14, b, ui::TEXT);
-        y += 30;
+        int nl = gfx.wrap(PX + 30, y + 14, PW - 44, b, ui::TEXT, 11, 2);
+        y += 18 + nl * 11;
       } else y += 16;
     }
     if (!shown) gfx.wrap(PX + 12, PY + 30, PW - 24, "No quests yet. Some visitors have favours to ask; keep the shop open and they'll come.", ui::DIM);
     snprintf(b, sizeof(b), "Served %d   Nights held %d   Creatures beaten %d", s.served, s.nights, s.kills);
     gfx.text(PX + 12, PY + 198, b, ui::DIM);
   } else if (tab == 1) {
-    int list[32], n = 0;
-    for (int r = 0; r < RECIPE_COUNT; r++) if (knowsRecipe(r)) list[n++] = r;
-    for (int k = 0; k < 6 && scroll + k < n; k++) {
-      const Recipe &rc = RECIPES[list[scroll + k]];
-      int y = PY + 26 + k * 26;
-      gfx.sprBox(ITEMS[rc.out].sprite, PX + 12, y, 20, 20);
-      gfx.textShadow(PX + 36, y + 5, ITEMS[rc.out].name, ui::GOLD);
-      int ix = PX + 150;
-      for (int q = 0; q < 3; q++) {
-        if (!rc.in[q]) continue;
-        gfx.sprBox(ITEMS[rc.in[q]].sprite, ix, y + 2, 16, 16);
-        snprintf(b, sizeof(b), "x%d", rc.inN[q]);
-        gfx.text(ix + 17, y + 6, b, ui::TEXT);
-        ix += 44;
-      }
+    // the grimoire: everything you've come across, with the wizard's notes in plain words
+    uint8_t list[IT_COUNT]; int n = 0;
+    for (int i = 1; i < IT_COUNT; i++) if (inGrimoire(i)) list[n++] = (uint8_t)i;
+    for (int k = 0; k < 16; k++) {
+      int li = scroll + k;
+      int x = PX + 10 + (k % 8) * 37, y = PY + 24 + (k / 8) * 36;
+      bool on = li < n && list[li] == sel;
+      gfx.fill(x, y, 34, 33, on ? ui::SEL : ui::INK);
+      if (on) gfx.rect(x, y, 34, 33, ui::GOLD);
+      if (li >= n) continue;
+      gfx.sprBox(ITEMS[list[li]].sprite, x + 5, y + 4, 24, 24);
+      if (hit(x, y, 34, 33)) { sel = list[li]; plat::sound(SND_TAP); }
     }
-    pager(*this, PX + 10, PY + 186, scroll, 6, n);
-    snprintf(b, sizeof(b), "%d of %d. Experiment to find more.", n, RECIPE_COUNT);
-    gfx.text(PX + 124, PY + 192, b, ui::DIM);
+    int y = PY + 100;
+    if (sel > 0 && sel < IT_COUNT && inGrimoire(sel)) {
+      gfx.textShadow(PX + 12, y, ITEMS[sel].name, ui::GOLD);
+      // how it's made, if you know
+      int r = -1;
+      for (int q = 0; q < RECIPE_COUNT; q++) if (RECIPES[q].out == sel && knowsRecipe(q)) r = q;
+      int ny = y + 14;
+      if (r >= 0) {
+        int ix = PX + 12 + gfx.textW(ITEMS[sel].name) + 10;
+        for (int q = 0; q < 3; q++) {
+          if (!RECIPES[r].in[q]) continue;
+          gfx.sprBox(ITEMS[RECIPES[r].in[q]].sprite, ix, y - 3, 14, 14);
+          snprintf(b, sizeof(b), "%d", RECIPES[r].inN[q]);
+          gfx.text(ix + 15, y, b, ui::DIM);
+          ix += 30;
+        }
+      }
+      gfx.wrap(PX + 12, ny, PW - 24, ITEM_NOTES[sel], ui::TEXT, 11, 6);
+    } else {
+      gfx.wrap(PX + 12, y + 4, PW - 24, "Everything you gather, brew, or hear asked for ends up in here, with what I know about it. Tap one to read.", ui::DIM, 11, 3);
+    }
+    pager(*this, PX + 10, PY + 186, scroll, 16, n);
+    snprintf(b, sizeof(b), "%d entries", n);
+    gfx.text(PX + 130, PY + 192, b, ui::DIM);
   } else if (tab == 2) {
     int met = 0;
     for (int v = 0; v < VISITOR_COUNT; v++) if (metVisitor(v)) met++;
@@ -482,8 +521,11 @@ void Game::panelDialog() {
     int y = y0 + 22 + lines * 11 + 1;
     if (y < y0 + 72) {
       gfx.sprBox(ITEMS[dlg.showItem].sprite, 74, y, 16, 16);
-      char b[48]; snprintf(b, sizeof(b), "x%d %s  (you have %d)", dlg.showN, ITEMS[dlg.showItem].name, have(dlg.showItem));
-      gfx.text(92, y + 4, b, have(dlg.showItem) >= dlg.showN ? ui::GOOD : ui::DIM);
+      char b[64];
+      bool buying = dlg.visitor >= 0 && vis[dlg.visitor].carry == dlg.showItem && VISITORS[vis[dlg.visitor].def].kind == VK_BUYER;
+      if (buying) snprintf(b, sizeof(b), "%s (from your shelf)", ITEMS[dlg.showItem].name);
+      else snprintf(b, sizeof(b), "x%d %s  (you have %d)", dlg.showN, ITEMS[dlg.showItem].name, have(dlg.showItem));
+      gfx.text(92, y + 4, b, buying || have(dlg.showItem) >= dlg.showN ? ui::GOOD : ui::DIM);
     }
   }
   int n = dlg.nOpt ? dlg.nOpt : 1;
@@ -531,10 +573,14 @@ void Game::panelConfirm() {
 }
 
 // ------------------------------------------------------------------ the title
-void Game::panelTitle() {
+void Game::titleArt() {
   gfx.fillA(0, 0, SCR_W, 70, ui::INK, 140);
   gfx.textCenter(SCR_W / 2, 12, "Wizard's Keep", ui::GOLD, 3);
   gfx.textCenter(SCR_W / 2, 50, "potions by day, defences by night", 0xC69F);
+}
+
+void Game::panelTitle() {
+  titleArt();
   if (hasSave) {
     char b[48]; snprintf(b, sizeof(b), "Continue - day %d", s.day);
     if (btn(80, 150, 160, 30, b, true, true)) { panel = P_NONE; enterMap(MAP_SHOP, SHOP_SERVE.x, SHOP_SERVE.y); setLighting(); }
@@ -547,9 +593,21 @@ void Game::panelTitle() {
 }
 
 // ------------------------------------------------------------------ night controls
+static void essenceIcon(int x, int y) { gfx.fill(x + 2, y, 3, 10, 0xC41F); gfx.fill(x, y + 3, 7, 4, 0xC41F); gfx.fill(x + 3, y + 1, 1, 3, 0xF7BF); }
+
+static bool towerUnlocked(const Game &g, int t) { return g.s.level >= DEFENCES[t].minLevel || g.have(DEFENCES[t].item) > 0; }
+
+static void defIcon(int t, int x, int y, int w, int h) {
+  if (DEFENCES[t].sprite == 0xFFFF) {
+    // the fire rune is drawn, not a sprite
+    int cx = x + w / 2, cy = y + h / 2;
+    gfx.ring(cx, cy, 7, 0xFC60); gfx.ring(cx, cy, 5, 0xFC60);
+    gfx.line(cx - 5, cy, cx + 5, cy, 0xFD20); gfx.line(cx, cy - 5, cx, cy + 5, 0xFD20);
+  } else gfx.sprBox(DEFENCES[t].sprite, x, y, w, h);
+}
+
 void Game::nightHud() {
-  char b[48];
-  // keep and wizard
+  char b[64];
   gfx.fillA(0, 19, SCR_W, 14, ui::INK, 150);
   gfx.text(4, 21, "Keep", ui::DIM);
   gfx.bar(32, 23, 80, 7, keepHp / keepMax, ui::GOLD);
@@ -557,89 +615,185 @@ void Game::nightHud() {
   gfx.bar(138, 23, 70, 7, wizHp / wizMax, ui::BAD);
   gfx.text(216, 21, "MP", ui::DIM);
   gfx.bar(234, 23, 80, 7, mana / manaMax, ui::MANA);
+  // speed
+  if (btn(284, 36, 32, 20, nightSpeed == 2 ? "x2" : "x1", true, nightSpeed == 2)) nightSpeed = nightSpeed == 1 ? 2 : 1;
   // the boss
   for (int i = 0; i < 64; i++) if (en[i].alive && ENEMIES[en[i].def].boss) {
-    gfx.fillA(40, 36, 240, 18, ui::INK, 180);
-    gfx.textCenter(160, 36, ENEMIES[en[i].def].name, ui::BAD);
-    gfx.bar(60, 48, 200, 4, en[i].hp / en[i].maxHp, ui::BAD);
+    gfx.fillA(30, 58, 250, 18, ui::INK, 180);
+    gfx.textCenter(155, 58, ENEMIES[en[i].def].name, ui::BAD);
+    gfx.bar(50, 70, 210, 4, en[i].hp / en[i].maxHp, ui::BAD);
     break;
   }
-  if (nightPhase == 0) {
-    snprintf(b, sizeof(b), "Prepare: %d", (int)prepT + 1);
-    gfx.textShadow(6, 194, b, ui::GOLD);
-    if (placing) {
-      snprintf(b, sizeof(b), "Placing %s (%d left)", ITEMS[placing].name, have(placing));
-      gfx.fillA(0, 206, 210, 34, ui::INK, 170);
-      gfx.textShadow(6, 210, b, ui::TEXT);
-      gfx.text(6, 224, "Tap the ground near the path", ui::DIM);
-      if (btn(214, 208, 48, 28, "Done")) placing = 0;
-    } else {
-      if (btn(6, 208, 60, 28, "Build")) { panel = P_BAG; tab = 3; scroll = 0; sel = -1; }
-      if (btn(70, 208, 48, 28, "Bag")) { panel = P_BAG; tab = 0; scroll = 0; sel = -1; }
+  // between waves: what's coming, and a button to bring it on
+  if (nightPhase == 0 && wave < waves) {
+    const WavePlan &p = plan[wave];
+    gfx.fillA(0, 34, 282, 24, ui::INK, 170);
+    snprintf(b, sizeof(b), "Wave %d/%d in %d", wave + 1, waves, (int)buildT + 1);
+    gfx.textShadow(4, 40, b, ui::GOLD);
+    int x = 98;
+    for (int k = 0; k < 2; k++) {
+      if (!p.n[k]) continue;
+      gfx.sprBox(ENEMIES[p.type[k]].sprite, x, 36, 18, 20);
+      snprintf(b, sizeof(b), "x%d", p.n[k]);
+      gfx.text(x + 19, 42, b, ui::TEXT);
+      x += 44;
     }
-    if (btn(266, 208, 50, 28, "Start", true, true)) { nightPhase = 1; waveT = 0; placing = 0; prepT = 0; }
-    // show where they will walk: the first steps from each gate
-    Map &m = maps[MAP_GROUNDS];
-    for (int g = 0; g < 2; g++) {
-      int tx = clampi(NIGHT_SPAWN[g].x / TILE, 0, m.w - 1), ty = clampi(NIGHT_SPAWN[g].y / TILE, 0, m.h - 1);
-      for (int step = 0; step < 80; step++) {
-        int c = ty * m.w + tx;
-        if (flow[c] == 0 || flow[c] == 0xFFFF) break;
-        if (step % 2 == 0) gfx.fillA(tx * TILE + 6 - (int)camX, ty * TILE + 6 - (int)camY, 4, 4, 0xF800, 140);
-        static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
-        int best = c;
-        for (int q = 0; q < 4; q++) {
-          int nx = tx + DX[q], ny = ty + DY[q];
-          if (m.inside(nx, ny) && flow[ny * m.w + nx] < flow[best]) best = ny * m.w + nx;
-        }
-        if (best == c) break;
-        tx = best % m.w; ty = best / m.w;
+    if (p.boss) { gfx.text(x, 42, "+BOSS", ui::BAD); }
+    if (btn(214, 36, 66, 20, "Send now", true, true)) {
+      int bonus = (int)buildT / 3;
+      if (bonus > 0) { essence += bonus; snprintf(b, sizeof(b), "Early! +%d essence", bonus); toast(b); }
+      startWave();
+    }
+  } else if (nightPhase == 1) {
+    int alive = 0; for (auto &e : en) if (e.alive) alive++;
+    snprintf(b, sizeof(b), "Wave %d/%d  %d left", wave, waves, alive + spawnLeft);
+    gfx.fillA(0, 34, 150, 16, ui::INK, 140);
+    gfx.textShadow(4, 37, b, ui::TEXT);
+  }
+  // placing: say what and how
+  if (placing) {
+    const DefenceDef &dd = DEFENCES[placing - 1];
+    gfx.fillA(0, 182, SCR_W, 20, ui::INK, 180);
+    snprintf(b, sizeof(b), "%s: tap a green tile %s", dd.name, dd.kind == DK_TOWER ? "beside the path" : "on the path");
+    gfx.textShadow(4, 186, b, ui::GOOD);
+  }
+  if (spellArmed >= 0) gfx.textCenter(160, 186, "Tap where to cast", ui::GOLD);
+  if (downT > 0) { snprintf(b, sizeof(b), "Getting up... %d", (int)downT + 1); gfx.textCenter(160, 120, b, ui::BAD, 2); }
+
+  // ---- the bottom bar ----
+  gfx.fillA(0, 203, SCR_W, 37, ui::INK, 170);
+  if (barMode == 1) {
+    for (int t = 0; t < DF_COUNT; t++) {
+      int x = 2 + t * 45, y = 205;
+      const DefenceDef &dd = DEFENCES[t];
+      bool unlocked = towerUnlocked(*this, t);
+      int charms = have(dd.item);
+      bool afford = charms > 0 || essence >= dd.cost;
+      bool on = placing == t + 1;
+      gfx.fill(x, y, 43, 33, on ? ui::PLUM : (unlocked && afford ? 0x3186 : 0x2104));
+      gfx.rect(x, y, 43, 33, on ? ui::GOLD : ui::EDGE_D);
+      if (!unlocked) {
+        defIcon(t, x + 10, y + 2, 22, 20);
+        gfx.darken(x + 1, y + 1, 41, 31, 150);
+        snprintf(b, sizeof(b), "Lv%d", dd.minLevel);
+        gfx.textCenter(x + 21, y + 21, b, ui::DIM);
+      } else {
+        defIcon(t, x + 2, y + 2, 22, 20);
+        if (charms) { snprintf(b, sizeof(b), "%d", charms); gfx.textShadow(x + 27, y + 4, b, ui::GOOD); gfx.text(x + 3, y + 22, "free", ui::GOOD); }
+        else { essenceIcon(x + 3, y + 22); snprintf(b, sizeof(b), "%d", dd.cost); gfx.text(x + 12, y + 22, b, afford ? 0xD45F : ui::BAD); }
+      }
+      if (hit(x, y, 43, 33)) {
+        if (!unlocked) { snprintf(b, sizeof(b), "%s unlocks at renown level %d.", dd.name, dd.minLevel); toast(b); plat::sound(SND_FAIL); }
+        else if (!afford) { toast("Not enough essence."); plat::sound(SND_FAIL); }
+        else { placing = on ? 0 : (uint8_t)(t + 1); spellArmed = -1; plat::sound(SND_TAP); }
       }
     }
+    if (btn(274, 205, 44, 33, placing ? "Done" : "Spells")) { if (placing) placing = 0; else barMode = 0; }
     return;
   }
-  if (nightPhase == 1) {
-    snprintf(b, sizeof(b), "Wave %d/%d", wave, waves);
-    gfx.textShadow(6, 194, b, ui::TEXT);
-  }
-  // spells along the bottom
-  int x = 4;
+  // spells and quick potions
+  int x = 2;
   for (int sp = 0; sp < SP_COUNT; sp++) {
     if (!((s.spells >> sp) & 1)) continue;
     bool ready = spellCd[sp] <= 0 && mana >= SPELLS[sp].mana;
     bool armed = spellArmed == sp;
-    gfx.fill(x, 206, 40, 32, armed ? ui::PLUM : (ready ? 0x4208 : 0x2945));
-    gfx.rect(x, 206, 40, 32, armed ? ui::GOLD : ui::EDGE_D);
-    gfx.sprBox(SPELLS[sp].icon, x + 4, 208, 20, 20);
+    gfx.fill(x, 205, 40, 33, armed ? ui::PLUM : (ready ? 0x4208 : 0x2945));
+    gfx.rect(x, 205, 40, 33, armed ? ui::GOLD : ui::EDGE_D);
+    gfx.sprBox(SPELLS[sp].icon, x + 4, 207, 20, 20);
     snprintf(b, sizeof(b), "%d", SPELLS[sp].mana);
-    gfx.text(x + 26, 210, b, ui::MANA);
-    if (spellCd[sp] > 0) gfx.fillA(x, 206, (int)(40 * spellCd[sp] / SPELLS[sp].cooldown), 32, 0x0000, 140);
-    if (hit(x, 206, 40, 32)) {
+    gfx.text(x + 26, 209, b, ui::MANA);
+    if (spellCd[sp] > 0) gfx.fillA(x, 205, (int)(40 * spellCd[sp] / SPELLS[sp].cooldown), 33, 0x0000, 140);
+    if (hit(x, 205, 40, 33)) {
       if (!ready) plat::sound(SND_FAIL);
       else if (sp == SP_FROST || sp == SP_FAMILIAR) castSpell(sp, wiz.x, wiz.y);
-      else spellArmed = armed ? -1 : sp;
+      else { spellArmed = armed ? -1 : sp; placing = 0; }
     }
-    x += 44;
+    x += 42;
   }
-  if (!s.spells) gfx.text(6, 222, "Study spells at the bookcase", ui::DIM);
-  // quick potions
+  if (!s.spells) gfx.wrap(4, 208, 150, "No spells yet: study them at the bookcase.", ui::DIM, 11, 2);
   static const uint8_t QUICK[] = {IT_HEAL, IT_MANA, IT_STARFALL};
-  int qx = 214;
+  int qx = 172;
   for (int k = 0; k < 3; k++) {
     int it = QUICK[k];
     if (!have(it)) continue;
-    gfx.fill(qx, 210, 32, 28, 0x4208);
-    gfx.rect(qx, 210, 32, 28, ui::EDGE_D);
-    itemIcon(it, qx + 4, 214, have(it));
-    if (hit(qx, 210, 32, 28)) {
+    gfx.fill(qx, 205, 32, 33, 0x4208);
+    gfx.rect(qx, 205, 32, 33, ui::EDGE_D);
+    itemIcon(it, qx + 8, 210, have(it));
+    if (hit(qx, 205, 32, 33)) {
       takeItem(it, 1);
       if (it == IT_HEAL) { wizHp = fminf(wizMax, wizHp + wizMax * 0.6f); keepHp = fminf(keepMax, keepHp + 10); }
       if (it == IT_MANA) mana = manaMax;
-      if (it == IT_STARFALL) { for (int i = 0; i < 64; i++) if (en[i].alive) { addFx(FX_BURST, en[i].x, en[i].y - 10, 0xFFE0, nullptr, 0.8f); hurtEnemy(i, 80, false); } say("Starfall!"); }
+      if (it == IT_STARFALL) { for (int i = 0; i < 64; i++) if (en[i].alive) { addFx(FX_BURST, en[i].x, en[i].y - 10, 0xFFE0, nullptr, 0.8f); hurtEnemy(i, 80, false); } say("The stars answer!"); }
       plat::sound(SND_SPELL);
     }
     qx += 34;
   }
-  if (spellArmed >= 0) gfx.textCenter(160, 180, "Tap where to cast", ui::GOLD);
-  if (downT > 0) { snprintf(b, sizeof(b), "Getting up... %d", (int)downT + 1); gfx.textCenter(160, 120, b, ui::BAD, 2); }
+  if (btn(274, 205, 44, 33, "Build")) barMode = 1;
+}
+
+// ------------------------------------------------------------------ a defence's panel
+void Game::panelTower() {
+  if (selDef < 0 || selDef >= s.nDefs) { panel = P_NONE; selDef = -1; return; }
+  DefState &d = s.defs[selDef];
+  const DefenceDef &dd = DEFENCES[d.type];
+  // out of the way of the defence itself: at the top if it sits low on the screen
+  int y0 = (d.ty * TILE + 8 - (int)camY) > 120 ? 22 : 128;
+  gfx.panel(4, y0, 312, 108);
+  defIcon(d.type, 12, y0 + 8, 34, 40);
+  char b[96];
+  gfx.textShadow(54, y0 + 6, dd.name, ui::GOLD);
+  for (int k = 0; k < DEF_MAX_LEVEL; k++) {
+    int sx = 54 + gfx.textW(dd.name) + 8 + k * 10;
+    gfx.fill(sx, y0 + 8, 7, 7, k < d.level ? ui::GOLD : 0x4208);
+  }
+  gfx.wrap(54, y0 + 20, 254, dd.desc, ui::TEXT, 11, 2);
+  float mul = 1.0f + 0.6f * (d.level - 1);
+  if (dd.kind == DK_BLOCK) snprintf(b, sizeof(b), "Strength %d/%d", d.hp, dd.hp * d.level);
+  else snprintf(b, sizeof(b), "Hits %d   Reach %d   Every %.1fs", (int)(dd.dmg * mul + 0.5f), (int)defRange(d), dd.rate * (1.0f - 0.15f * (d.level - 1)));
+  gfx.text(54, y0 + 44, b, ui::DIM);
+  int c = upgradeCost(selDef);
+  if (c) {
+    if (night) snprintf(b, sizeof(b), "Upgrade %d", c);
+    else snprintf(b, sizeof(b), "Upgrade %dg", c * 2);
+    bool can = night ? essence >= c : (int)s.gold >= c * 2;
+    if (btn(12, y0 + 70, 110, 30, b, can, true)) upgradeDefence(selDef, !night);
+  } else gfx.text(20, y0 + 80, "Fully upgraded", ui::GOOD);
+  const char *rm = night ? "Remove (refund)" : "Take back";
+  if (btn(128, y0 + 70, 112, 30, rm)) { removeDefence(selDef); panel = P_NONE; selDef = -1; return; }
+  if (btn(246, y0 + 70, 62, 30, "Close")) { panel = P_NONE; selDef = -1; }
+}
+
+// ------------------------------------------------------------------ the market stall
+void Game::panelMarket() {
+  title("Market stall");
+  if (closeBox(*this)) { panel = P_NONE; return; }
+  struct Good { uint8_t item; uint16_t price; uint8_t level; };
+  static const Good GOODS[] = {
+    {IT_SEED_SAGE, 6, 1}, {IT_SEED_PUMPKIN, 10, 1}, {IT_TWIGS, 3, 1}, {IT_LOG, 6, 1}, {IT_REDBERRY, 5, 1}, {IT_APPLE, 4, 1},
+    {IT_SEED_MOON, 18, 2}, {IT_SEED_NIGHT, 18, 2}, {IT_SAGE, 5, 1}, {IT_SEED_GLOW, 24, 3}, {IT_AMBER, 22, 3}, {IT_QUARTZ, 26, 3},
+    {IT_SEED_FIRE, 30, 4}, {IT_MOONSTONE, 34, 4}, {IT_FEATHER, 20, 3}, {IT_FROST, 40, 5},
+  };
+  const int N = sizeof(GOODS) / sizeof(GOODS[0]);
+  gfx.text(PX + 12, PY + 24, "Tap to buy one. More stock as renown grows.", ui::DIM);
+  for (int k = 0; k < N; k++) {
+    const Good &g = GOODS[k];
+    int x = PX + 10 + (k % 4) * 74, y = PY + 40 + (k / 4) * 40;
+    bool open = s.level >= g.level;
+    bool afford = s.gold >= g.price;
+    gfx.fill(x, y, 70, 36, open ? ui::PANEL2 : 0x2104);
+    gfx.rect(x, y, 70, 36, 0x4228);
+    gfx.sprBox(ITEMS[g.item].sprite, x + 3, y + 3, 22, 22);
+    char b[16];
+    snprintf(b, sizeof(b), "%d", have(g.item));
+    gfx.textShadow(x + 4, y + 24, b, 0xFFFF);
+    if (open) { coinIcon(x + 30, y + 6); snprintf(b, sizeof(b), "%d", g.price); gfx.text(x + 43, y + 7, b, afford ? ui::GOLD : ui::BAD); }
+    else { snprintf(b, sizeof(b), "Lv%d", g.level); gfx.text(x + 34, y + 7, b, ui::DIM); }
+    if (hit(x, y, 70, 36)) {
+      sel = g.item;
+      if (!open) { toast("Not stocked for you yet."); plat::sound(SND_FAIL); }
+      else if (!afford) { toast("Not enough gold."); plat::sound(SND_FAIL); }
+      else { addGold(-(int)g.price); addItem(g.item, 1, true); plat::sound(SND_COIN); }
+    }
+  }
+  if (sel > 0) gfx.textShadow(PX + 12, PY + 200, ITEMS[sel].name, ui::GOLD);
 }

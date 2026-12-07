@@ -1,10 +1,22 @@
+#include <string>
+#include <stdlib.h>
+#include <stdio.h>
 // Random-finger soak test: thousands of taps and button presses across days and nights.
 #include <stdio.h>
 #include <stdlib.h>
 #include "../../src/game/game.h"
 static uint16_t fb[SCR_W * SCR_H];
 static uint32_t t = 0;
-namespace plat { uint32_t ms() { return t; } void sound(int) {} bool saveBlob(const void *, size_t) { return true; } bool loadBlob(void *, size_t) { return false; } }
+namespace plat {
+void *bigAlloc(size_t n) { return malloc(n); }
+void bigFree(void *p) { free(p); }
+void present() {}
+long readFile(const char *path, void *buf, size_t max) {
+  std::string p = std::string("sd") + path;   // the repo's sd/ folder stands in for the card
+  FILE *f = fopen(p.c_str(), "rb"); if (!f) return -1;
+  long n = (long)fread(buf, 1, max, f); fclose(f); return n;
+}
+ uint32_t ms() { return t; } void sound(int) {} bool saveBlob(const void *, size_t) { return true; } bool loadBlob(void *, size_t) { return false; } }
 int main(int argc, char **argv) {
   srand(argc > 1 ? atoi(argv[1]) : 1);
   game.boot(fb);

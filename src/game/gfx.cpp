@@ -1,3 +1,6 @@
+// The drawing loops run for every pixel of every frame: build them for speed even though the
+// rest of the firmware is built for size.
+#pragma GCC optimize("O2")
 #include "gfx.h"
 
 Gfx gfx;
@@ -73,10 +76,16 @@ void Gfx::circle(int cx, int cy, int r, uint16_t c, int a) {
 }
 
 void Gfx::ring(int cx, int cy, int r, uint16_t c) {
-  for (int k = 0; k < 64; k++) {
-    float a = k * 6.2832f / 64;
-    int x = cx + (int)(cosf(a) * r), y = cy + (int)(sinf(a) * r * 0.6f);
-    if (x >= cx0 && x < cx1 && y >= cy0 && y < cy1) fb[y * SCR_W + x] = c;
+  // a true circle (the game's reach is circular), midpoint style: no gaps at any size
+  if (r <= 0) return;
+  int x = r, y = 0, err = 1 - r;
+  auto put = [&](int px, int py) { if (px >= cx0 && px < cx1 && py >= cy0 && py < cy1) fb[py * SCR_W + px] = c; };
+  while (x >= y) {
+    put(cx + x, cy + y); put(cx + y, cy + x); put(cx - y, cy + x); put(cx - x, cy + y);
+    put(cx - x, cy - y); put(cx - y, cy - x); put(cx + y, cy - x); put(cx + x, cy - y);
+    y++;
+    if (err < 0) err += 2 * y + 1;
+    else { x--; err += 2 * (y - x) + 1; }
   }
 }
 

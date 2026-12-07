@@ -5,12 +5,15 @@ Game game;
 // ------------------------------------------------------------------ walking
 bool Walker::go(const Map &m, float tx, float ty, const Obj *nextTo) {
   Path p;
+  int sx = (int)x / TILE, sy = (int)y / TILE;
+  if (!m.free(sx, sy) && nearestFree(m, sx, sy)) { x = sx * TILE + TILE / 2; y = sy * TILE + TILE / 2; }
   int gx = clampi((int)tx / TILE, 0, m.w - 1), gy = clampi((int)ty / TILE, 0, m.h - 1);
   if (!findPath(m, x, y, gx, gy, p, nextTo)) return false;
   path = p;
   // the last step goes to the exact spot when it's free and reachable in a line
-  if (!nextTo && path.n > 0 && m.free(gx, gy) && lineFree(m, path.x[path.n - 1], path.y[path.n - 1], tx, ty)) {
-    path.x[path.n - 1] = (int16_t)tx; path.y[path.n - 1] = (int16_t)ty;
+  // (added as one more step after the tile centre, so that last leg is checked too)
+  if (!nextTo && path.n > 0 && path.n < 256 && m.free(gx, gy) && lineFree(m, path.x[path.n - 1], path.y[path.n - 1], tx, ty)) {
+    path.x[path.n] = (int16_t)tx; path.y[path.n] = (int16_t)ty; path.n++;
   }
   if (path.n == 0) { moving = false; return true; }
   moving = true;
@@ -34,6 +37,13 @@ void Walker::step(float dt) {
 // ------------------------------------------------------------------ setup
 void Game::boot(uint16_t *frame) {
   gfx.init(frame);
+#ifdef WK_SPRITES_ON_SD
+  showSplash("Reading the SD card...");
+#else
+  showSplash(nullptr);
+#endif
+  bootError = assetsInit();
+  if (bootError) { showSplash(bootError); return; }
   gfx.setLight(1, 1, 1, 1, 1);
   rng.s = plat::ms() * 2654435761u + 1;
   hasSave = loadGame();
@@ -44,7 +54,7 @@ void Game::boot(uint16_t *frame) {
 void Game::newGame() {
   memset(&s, 0, sizeof(s));
   s.magic = SAVE_MAGIC;
-  s.version = 2;
+  s.version = 5;
   s.day = 1;
   s.minute = 7 * 60;
   s.level = 1;
@@ -57,14 +67,16 @@ void Game::newGame() {
   s.inv[IT_TWIGS] = 4; s.inv[IT_LOG] = 2; s.inv[IT_SAGE] = 3; s.inv[IT_REDBERRY] = 2; s.inv[IT_APPLE] = 2;
   s.inv[IT_SEED_SAGE] = 3; s.inv[IT_SEED_PUMPKIN] = 1; s.inv[IT_SNARE] = 2; s.inv[IT_BARRICADE] = 1;
   s.shelves[0].item = IT_HEAL; s.shelves[0].count = 2;
-  s.shelves[1].item = IT_APPLE; s.shelves[1].count = 2;
-  // known recipes: healing, snares, barricades, pie
+  s.shelves[1].item = IT_LANTERN; s.shelves[1].count = 1;
+  // known recipes: healing, smudge lanterns, snares, barricades
   for (int r = 0; r < RECIPE_COUNT; r++) {
     uint8_t o = RECIPES[r].out;
-    if (o == IT_HEAL || o == IT_SNARE || o == IT_BARRICADE || o == IT_PIE) s.recipesKnown |= 1u << r;
+    if (o == IT_HEAL || o == IT_SNARE || o == IT_BARRICADE || o == IT_LANTERN) s.recipesKnown |= 1u << r;
   }
   s.plots[0].crop = 0; s.plots[0].days = 1; s.plots[0].watered = 0;   // sage, already sprouting
   s.tutorial = 1;
+  for (int i = 1; i < IT_COUNT; i++) if (s.inv[i]) learn(i);
+  learn(IT_HEAL); learn(IT_LANTERN);
   rebuildMaps();
   cur = MAP_SHOP;
   wiz = Walker();
@@ -77,7 +89,7 @@ void Game::newGame() {
 bool Game::loadGame() {
   Save t;
   if (!plat::loadBlob(&t, sizeof(t))) return false;
-  if (t.magic != SAVE_MAGIC || t.version != 2) return false;
+  if (t.magic != SAVE_MAGIC || t.version != 5) return false;
   s = t;
   rebuildMaps();
   cur = MAP_SHOP;
@@ -174,6 +186,7 @@ void Game::say(const char *big) {
 
 void Game::addItem(int item, int n, bool quiet) {
   if (item <= 0 || item >= IT_COUNT || n <= 0) return;
+  learn(item);
   s.inv[item] = (uint16_t)clampi(s.inv[item] + n, 0, 999);
   if (!quiet) {
     char b[48]; snprintf(b, sizeof(b), "+%d %s", n, ITEMS[item].name);
@@ -207,8 +220,18 @@ void Game::addRenown(int r) {
         toast(t, ITEMS[RECIPES[r2].out].sprite);
         break;
       }
-    if (s.level % 2 == 0 && s.level / 2 <= 5) toast("Stranger folk will come calling...");
+    if (s.level % 2 == 0 && s.level / 2 <= 5) toast("Word of you travels. Stranger folk will call.");
   }
+}
+
+bool Game::inGrimoire(int it) const {
+  if (knows(it)) return true;
+  for (int r = 0; r < RECIPE_COUNT; r++) {
+    if (!knowsRecipe(r)) continue;
+    if (RECIPES[r].out == it) return true;
+    for (int k = 0; k < 3; k++) if (RECIPES[r].in[k] == it) return true;
+  }
+  return false;
 }
 
 int Game::visitorTier() const { return clampi(s.level / 2, 0, 5); }
@@ -216,6 +239,7 @@ int Game::enemyTier() const { return clampi((s.level - 1) / 2 + (s.nights >= 6 ?
 
 // ------------------------------------------------------------------ the frame
 void Game::frame(float dt, const Input &input) {
+  if (bootError) return;   // the splash stays up with the message on it
   in = input;
   tapUsed = false;
   if (dt > 0.1f) dt = 0.1f;
@@ -238,12 +262,12 @@ void Game::frame(float dt, const Input &input) {
 }
 
 void Game::update(float dt) {
-  if (night) { updateNight(dt); return; }
+  if (night) { for (int k = 0; k < nightSpeed; k++) updateNight(dt); return; }
   // the day clock: half a second per minute (the clock waits while you're busy in menus)
   s.minute += dt * 2.0f;
   if (s.minute >= NIGHT_START) { s.minute = NIGHT_START; startNight(); return; }
   if (s.minute >= NIGHT_START - 60 && s.minute - dt * 2.0f < NIGHT_START - 60) {
-    toast("The sun is setting. Night is coming.");
+    toast("The sun is going. Ward the door before dark.");
     plat::sound(SND_BELL);
   }
   updateWizard(dt);
@@ -251,7 +275,7 @@ void Game::update(float dt) {
   // brews finish
   static bool readyTold = false;
   if (s.brewItem && brewReady()) {
-    if (!readyTold) { toast("The cauldron bubbles: brew ready!", ITEMS[s.brewItem].sprite); plat::sound(SND_BREW); readyTold = true; }
+    if (!readyTold) { toast("The cauldron has done its work.", ITEMS[s.brewItem].sprite); plat::sound(SND_BREW); readyTold = true; }
   } else readyTold = false;
   // effects
   for (auto &f : fx) if (f.alive) { f.t += dt; if (f.t >= f.life) f.alive = false; }
@@ -262,6 +286,11 @@ void Game::update(float dt) {
 
 void Game::updateWizard(float dt) {
   Map &m = maps[cur];
+  // never inside anything: if it ever happens (a map rebuilt around him), step out
+  if (!wiz.moving) {
+    int tx = (int)wiz.x / TILE, ty = (int)wiz.y / TILE;
+    if (!m.free(tx, ty) && nearestFree(m, tx, ty)) { wiz.x = tx * TILE + TILE / 2; wiz.y = ty * TILE + TILE / 2; }
+  }
   if (actT > 0) {
     actT -= dt;
     if (actT <= 0) gatherDone();
@@ -286,10 +315,14 @@ void Game::updateWizard(float dt) {
 void Game::worldTap(float wx, float wy) {
   Map &m = maps[cur];
   plat::sound(SND_TAP);
+  int ttx = (int)floorf(wx / TILE), tty = (int)floorf(wy / TILE);
   if (night) {
-    // placing a defence during the prepare phase
-    if (placing) { placeDefence((int)wx / TILE, (int)wy / TILE); return; }
+    if (placing) { placeDefence(ttx, tty); return; }
     if (spellArmed >= 0) { castSpell(spellArmed, wx, wy); spellArmed = -1; return; }
+    // a defence: its panel (upgrade, remove)
+    int d = defAt(ttx, tty);
+    if (d < 0) d = defAt(ttx, tty + 1);   // tall towers: tapping the top counts
+    if (d >= 0) { selDef = d; panel = P_TOWER; return; }
     // tap a creature to focus it
     for (int i = 0; i < 64; i++) {
       if (!en[i].alive) continue;
@@ -302,6 +335,11 @@ void Game::worldTap(float wx, float wy) {
     return;
   }
   if (actT > 0) return;   // busy
+  if (cur == MAP_GROUNDS) {
+    int d = defAt(ttx, tty);
+    if (d < 0) d = defAt(ttx, tty + 1);
+    if (d >= 0 && m.objAt(wx, wy, true) < 0) { selDef = d; panel = P_TOWER; return; }
+  }
   // a visitor?
   for (int i = 0; i < 6; i++) {
     Visitor &v = vis[i];

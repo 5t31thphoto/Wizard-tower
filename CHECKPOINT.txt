@@ -1,37 +1,104 @@
-Wizard's Keep - Checkpoint 0.3 "Open for business" (2026-12-06)
+Wizard's Keep - Checkpoint 0.4.4 "The Grimoire" (2026-12-06)
 
-A full rebuild of the game.
+BEFORE YOU DROP THIS ZIP: the drop workflow only adds and replaces files, it never deletes.
+Delete these from the repo if they are still there (all unused now):
+  include/Game.h  include/Sprites.h  include/RealSprites.h   (src/Game.cpp: you already removed it)
+  art/pack/        (the full asset pack; only 69 item icons are used, now in art/items/)
+  art/extracted/   (generated from art/reference by the tools; now git-ignored)
 
-What's in:
-- Click-to-move: tap anywhere to walk there (proper pathfinding around furniture and trees).
-  Tap a thing to walk to it and use it.
-- Three places, built from the real tileset and props cut fresh from the raw sheets:
-  - the shop inside the tower
-  - the grounds (garden, well, portal, road)
-  - a three-zone forest
-- 118 characters cut cleanly from the raw roster. About 80 of them are shop visitors, each with
-  their own lines and portrait. 25 are night creatures, and 6 are bosses.
-- Day systems:
-  - gathering, with regrowth
-  - the garden (water, rain, harvest)
-  - the cauldron: 16 recipes, brewing on the clock, and an experiment mode that discovers recipes
-  - shelves and stocking
-  - customers who browse, queue, wait (patience bar) and pay
-  - haggling, requests, 12 quests and 3 special visitors
-  - research (13 topics), renown levels, and a journal (quests, recipes, folk, creatures)
-- Night systems:
-  - a prepare phase showing the path the creatures will take
-  - 6 kinds of defence and 4 spells
-  - quick potions and the Starfall charm
-  - creature tricks: thieves, flyers, ghosts, splitters, healers, summoners, armour, freezing,
-    beams and explosions
-  - a boss every fifth night, loot, and a dawn summary
-- Day-to-night lighting through the palette (dawn, dusk, indoors, night with glowing lamps), and rain.
-- Save in NVS, with Continue or New game on the title screen.
-- PC harness (tools/host) for screenshots, and an ASan/UBSan soak test (no faults over 300k frames).
+Pictures on the SD card by default (latest)
+- -DWK_SPRITES_ON_SD is now on in platformio.ini, so the sprite pixels are not in the firmware.
+  The device reads /wizkeep/sprites.z from the microSD card at boot.
+- The SD file comes from the website's new "Download SD Card Files" button (wizards-keep-sd-card.zip:
+  unzip onto the card's root), or from sd/wizkeep/ in the repo.
+  The page links to sd/wizards-keep-sd-card.zip, which the CI builds. Add these two lines to the
+  "Prepare Pages payload" step in .github/workflows/ci.yml, after the README line:
+            mkdir -p site/sd
+            (cd sd && zip -r -X ../site/sd/wizards-keep-sd-card.zip wizkeep)
+- The boot splash (the keep at dusk, with the title) is in flash, about 36 KB. It shows immediately
+  with "Reading the SD card...". If the card or file is missing, or doesn't match the firmware, the
+  splash stays up and says what to do.
+- Tools: tools/assets/build_splash.py; tools/website/build_site.py now also builds the SD download.
 
-Not yet:
-- No hardware build was possible here, so this checkpoint is verified on the PC harness only.
-  CI will be the first to compile it for the Core2.
-- Characters have one frame each (they bob as they walk). Walk cycles would need new art.
-- Sound is simple tones.
+Smaller firmware, and the grimoire
+- Sprite pixels: still palette-indexed (one byte a pixel, one shared 255-colour palette), and now
+  stored DEFLATE-compressed in flash. A small decoder (src/game/inflate.cpp) unpacks them once at
+  boot into PSRAM.
+  - 572 KB of pixels now take 367 KB of flash, about 205 KB smaller.
+  - Sprite names (only used by the PC tools) are no longer in the firmware.
+  - Non-drawing code builds for size (-Os). Only the drawing loops are built for speed.
+- Optional, smallest of all: add -DWK_SPRITES_ON_SD to build_flags in platformio.ini. That leaves the
+  pixels out of the firmware entirely (about 367 KB less) and loads them from /wizkeep/sprites.z on
+  the SD card; copy sd/wizkeep/sprites.z there. If the file is missing, the screen says so.
+  Without the flag nothing is needed on the card.
+- The grimoire: the journal's Recipes tab is now the Grimoire.
+  - It lists everything the wizard has gathered, brewed, been asked for, or read of in a recipe.
+    Anything a visitor asks for goes in at once.
+  - Each entry is a note in the wizard's own words that explains what the thing is and why it
+    matters (66 notes), plus the recipe if known.
+  - The bag has a Notes button that opens an item's page.
+  - Names and labels keep their richness. A few labels that only made sense if you already knew the
+    reference now also say plainly what the thing does.
+- docs/dev/LORE.md describes the two layers: label and grimoire note.
+- Saves from 0.4.2 won't load (one field added): start a new game.
+
+Writing and lore pass
+- A house style for the writing: docs/dev/LORE.md (sources, rules, every recipe with its lore).
+  It is in the review PDF too.
+- The shelves are now a real apothecary:
+  - 66 items, every one with new text
+  - 22 recipes (6 new: Aqua Vitae, Witch Bottle, Weapon-Salve, Theriac, Moly, Corpse Candle)
+  - ingredients chosen by the old associations: vervain and hawthorn heal, the nightshades bring
+    sleep, Jupiter's herbs bring fortune, Venus's bring love
+  - a failed experiment makes Caput Mortuum
+- Item icons now come from your item sheet (the pack's items folder) at 24x24 instead of 16x16,
+  matched to each item: potions, salves, tomes, sigils, crystals, herbs, seed pouches.
+- All 79 visitors rewritten, each with one strange problem and a voice of their own. All 12 quests
+  rewritten. Rejection, haggle, queue and shop-sign lines rewritten.
+- Defences, spells, research and creatures renamed and redescribed:
+  - defences: Blackthorn Snare, Kenaz Rune, Hermetic Ward, Rime Shard, Rowan Palisade, Puffball Censer
+  - spells: Salamander Fire, Boreas' Breath, Jove's Lightning
+  - creatures: Ooze, Pickpurse, Salamander, Walking Briar and the rest
+- docs/dev/DIALOGUE.md lists every line, for markup.
+- Fixed: buyers now actually browse a shelf for three seconds (they were grabbing at once).
+- Saves from 0.4 will not load (the item list changed): start a new game.
+
+Fixed
+- The greenhouse bug: tapping anything solid (a building, a tree) could walk the wizard inside it,
+  where he was stuck and hidden. Walking now never enters anything solid. A blocked tap walks to the
+  nearest reachable spot, and if he ever finds himself inside something he steps out. The last leg
+  of a walk is checked too (it could clip a tree).
+- Queued customers now give up after a while (they could wait forever).
+- Rotation is 0 (current M5GFX), as you set it.
+
+New
+- The grounds are a clearing at the forest's edge: dense trees all round, the village road along the
+  bottom, the forest trail west past the old portal, and the garden, well, greenhouse and market stall
+  in the clearing.
+- The night is a proper tower defense:
+  - a build phase with the route shown and a wave preview
+  - Send now (bonus essence for calling early) and speed x1/x2
+  - essence to build and upgrade (charms from the day build them free)
+  - 6 defences with 3 levels each, tap to upgrade or remove; they persist between nights
+  - creatures that reach the door cost the keep health
+  - barricades reroute or get smashed, and abilities interact with defences
+  - the wizard as a hero who blocks up to three creatures
+- Day loop:
+  - a market stall (seeds and supplies)
+  - a greenhouse (free seedlings daily)
+  - upgrade defences with gold by day
+- Website: screenshots on the page, footer link removed, version 0.4.0.
+
+Checked
+- tools/host/soak.cpp under AddressSanitizer and UBSan:
+  - every tile of every map tapped (2,940 walks), all finished
+  - the wizard was never inside anything solid
+  - 123 interactive objects used, and every panel closed
+  - idle nights 1, 2, 3, 5 and 10 all ended on their own (1 to 3 hold, 5 and 10 breach without defences)
+  - a bot played 20 days and 20 nights with no failures
+- docs/dev: an annotated map of every map, every screen (day and night) annotated with footnotes,
+  the expected-behaviour write-up, and all of it in Wizards_Keep_Dev_Review.pdf.
+
+Not yet
+- Single-frame characters (they bob); simple tone sound.
+- Night balance has only been tuned by the bot. It needs a human pass.

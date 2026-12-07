@@ -6,15 +6,15 @@
 #include "gfx.h"
 #include "world.h"
 
-#define SAVE_MAGIC 0x574B3032   // "WK02"
-#define MAX_DEFS 32
+#define SAVE_MAGIC 0x574B3035   // "WK05"
+#define MAX_DEFS 40
 #define MAX_NODES 64
 #define DAY_START (6 * 60)
 #define NIGHT_START (19 * 60)
 
 struct PlotState { uint8_t crop, days, watered, pad; };     // crop 255 = empty
 struct ShelfState { uint8_t item, count; };
-struct DefState { uint8_t type, tx, ty, charges; int16_t hp; };
+struct DefState { uint8_t type, tx, ty, level; int16_t hp; };   // a placed defence (kept between nights)
 struct QuestState { uint8_t state, giver; uint16_t due; };  // 0 none, 1 active, 2 done, 3 failed
 
 struct Save {
@@ -40,6 +40,8 @@ struct Save {
   uint16_t nights, kills, served, pad2;
   uint32_t earned;
   uint8_t letterSeen, tutorial;
+  uint16_t greenhouseDay;
+  uint8_t known[12];   // things the wizard has come across (the grimoire)
 };
 
 struct Walker {
@@ -65,8 +67,10 @@ struct Visitor {
 struct Enemy {
   bool alive = false;
   uint8_t def = 0;
+  float stuckT = 0; uint16_t lastFlow = 0xFFFF;   // to notice (and fix) anyone wedged on something
   float x = 0, y = 0, hp = 0, maxHp = 0;
-  float slowT = 0, slowK = 1, atkT = 0, flash = 0, abilT = 0, frozenT = 0, poisonT = 0;
+  float slowT = 0, slowK = 1, atkT = 0, flash = 0, abilT = 0, frozenT = 0, poisonT = 0, poisonDps = 4, rangedT = 0;
+  bool engaged = false, smashing = false;
   bool fleeing = false, small = false, flip = false;
   int carryGold = 0;
 };
@@ -74,11 +78,12 @@ struct Proj { bool alive = false; float x, y, vx, vy, dmg, life; uint8_t kind; b
 enum FxKind : uint8_t { FX_BURST = 0, FX_TEXT, FX_SPARK, FX_BOLT_LINE, FX_RING, FX_CLOUD, FX_RAIN };
 struct Fx { bool alive = false; uint8_t kind; float x, y, x2, y2, t, life; uint16_t color; char txt[12]; };
 struct Pickup { bool alive = false; float x, y; uint8_t item, n; int16_t gold; float t; };
-struct DefRt { float cool = 0, frozenT = 0, flash = 0; };
+struct DefRt { float cool = 0, frozenT = 0, flash = 0, fireT = 0; int16_t target = -1; };
+struct WavePlan { uint8_t type[2], n[2], lane[2], left[2]; bool boss; };
 struct Toast { char txt[48]; uint16_t icon; float t; };
 
 enum PanelId : uint8_t { P_NONE = 0, P_TITLE, P_BAG, P_BREW, P_SHELF, P_PLANT, P_RESEARCH, P_JOURNAL, P_DIALOG,
-                         P_SUMMARY, P_CONFIRM, P_ITEM, P_PICK };
+                         P_SUMMARY, P_CONFIRM, P_ITEM, P_PICK, P_TOWER, P_MARKET };
 enum DlgAct : uint8_t { DA_CLOSE = 0, DA_SELL, DA_REFUSE, DA_GIVE, DA_SORRY, DA_ACCEPT, DA_DECLINE, DA_HANDOVER,
                         DA_NOTYET, DA_BUY_SEEDS, DA_BUY_LANTERNS, DA_LETTER, DA_SLEEP, DA_NEXT };
 struct Dialog {
@@ -132,7 +137,14 @@ class Game {
   int nightKills = 0, nightGold = 0, nightStolen = 0;
   uint16_t nightLoot[IT_COUNT];
   bool breached = false;
-  uint8_t placing = 0;       // charm item being placed (0 = not placing)
+  uint8_t placing = 0;       // defence type + 1 being placed (0 = not placing)
+  int essence = 0;           // the night's building currency: from the moon, and from every creature beaten
+  WavePlan plan[8];
+  int nightSpeed = 1;        // 1 or 2
+  int barMode = 0;           // night bottom bar: 0 spells, 1 build
+  int selDef = -1;           // the defence whose panel is open
+  float buildT = 0;          // seconds until the next wave comes on its own
+  uint8_t routeMask[MAX_TW * MAX_TH];   // tiles on the creatures' way to the keep
   bool raining = false;
   // ---- interface ----
   uint8_t panel = P_TITLE;
@@ -153,6 +165,8 @@ class Game {
   char bigMsg[48];
   float bigMsgT = 0;
   bool levelUpPending = false;
+  bool skipWorldDraw = false;
+  const char *bootError = nullptr;   // set when the pictures could not be unpacked   // test harnesses: run without painting the world
 
   void boot(uint16_t *frame);
   void frame(float dt, const Input &input);
@@ -179,6 +193,9 @@ class Game {
   int enemyTier() const;
   bool knowsRecipe(int r) const { return (s.recipesKnown >> r) & 1; }
   bool metVisitor(int v) const { return (s.met[v >> 3] >> (v & 7)) & 1; }
+  bool knows(int it) const { return it > 0 && it < IT_COUNT && ((s.known[it >> 3] >> (it & 7)) & 1); }
+  bool inGrimoire(int it) const;   // come across it, or read of it in a known recipe
+  void learn(int it) { if (it > 0 && it < IT_COUNT) s.known[it >> 3] |= 1 << (it & 7); }
   int nodeKind(int slot, int zone) const;
   // ---- day.cpp ----
   void interact(int objIndex);
@@ -199,6 +216,15 @@ class Game {
   int waitingCount() const;
   // ---- night.cpp ----
   void startNight();
+  void planWaves();
+  void markRoutes();
+  bool canPlace(int type, int tx, int ty, const char **why = nullptr) const;
+  int defAt(int tx, int ty) const;
+  int upgradeCost(int d) const;
+  bool upgradeDefence(int d, bool withGold);
+  void removeDefence(int d);
+  float defRange(const DefState &d) const;
+  void startWave();
   void updateNight(float dt);
   void endNight();
   void spawnEnemy(int def, float x, float y, bool small = false);
@@ -230,7 +256,11 @@ class Game {
   void panelItem();
   void panelPick();
   void panelTitle();
+  void titleArt();                 // the title over the keep at dusk (also baked into the splash)
+  void showSplash(const char *msg);  // the boot splash, which lives in flash: shown while the SD card loads
   void nightHud();
+  void panelTower();
+  void panelMarket();
   void openConfirm(const char *text, uint8_t act);
   void itemIcon(int item, int x, int y, int n = -1);
 };

@@ -4,3 +4,11 @@ __pycache__/
 *.pyc
 .DS_Store
 .zip-staging/
+
+# generated from art/reference by tools/assets/extract_raw.py
+art/extracted/
+# PC harness builds
+tools/host/wkhost
+tools/host/soak
+art/game_sprites_preview.png
+docs/dev/*.pdf

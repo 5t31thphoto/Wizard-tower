@@ -65,7 +65,7 @@ void Game::interact(int oi) {
       } else { panel = P_BREW; tab = 0; scroll = 0; sel = -1; nMix = 0; }
       break;
     case OK_BED:
-      if (s.minute < 12 * 60) toast("Too early to sleep. There's work to do!");
+      if (s.minute < 12 * 60) toast("Sleep at this hour? The cauldron would never forgive you.");
       else openConfirm("Rest until nightfall?", 1);
       break;
     case OK_BOOKCASE: panel = P_RESEARCH; scroll = 0; sel = -1; break;
@@ -73,14 +73,28 @@ void Game::interact(int oi) {
       int n = 0;
       for (int i = 0; i < s.nPlots; i++) if (s.plots[i].crop != 255 && !s.plots[i].watered) { s.plots[i].watered = 1; n++; }
       if (n) { char b[48]; snprintf(b, sizeof(b), "Watered %d plot%s from the well.", n, n > 1 ? "s" : ""); toast(b); advanceClock(10); plat::sound(SND_PLANT); }
-      else toast("Fresh water. The garden doesn't need any.");
+      else toast("Cold, deep water. The garden has had its fill today.");
       break;
     }
-    case OK_PORTAL: toast(night ? "The portal pulses. They come through here." : "An old arch. It hums at dusk."); break;
+    case OK_PORTAL: toast(night ? "The arch is open. They come through here." : "An old arch, older than the tower. It hums at dusk."); break;
     case OK_BRAMBLE:
-      toast(o.a == 1 ? "Overgrown. Study the path at the bookcase." : "Crystals block the way. Research the hollow path.");
+      toast(o.a == 1 ? "Briars, thick as a wall. The Briar Path is in your books." : "Crystal grown shut. The Crystal Road is in your books.");
       break;
-    case OK_SIGN: toast("Wizard's Keep: potions, charms, oddities."); break;
+    case OK_SIGN: toast("WIZARD'S KEEP. Remedies, charms, curiosities. Knock twice."); break;
+    case OK_MARKET: panel = P_MARKET; scroll = 0; sel = -1; break;
+    case OK_GREENHOUSE:
+      if (s.greenhouseDay >= s.day) { toast("The seedlings need another day under glass."); break; }
+      {
+        // a few seedlings ready each morning: better ones as your renown grows
+        static const uint8_t SEEDS[] = {IT_SEED_SAGE, IT_SEED_PUMPKIN, IT_SEED_MOON, IT_SEED_NIGHT, IT_SEED_GLOW, IT_SEED_FIRE};
+        int top = clampi(1 + s.level / 2, 1, 5);
+        int n = 1 + (s.level >= 3) + (rng.chance(0.4f) ? 1 : 0);
+        for (int k = 0; k < n; k++) addItem(SEEDS[rng.range(0, top)], 1);
+        s.greenhouseDay = s.day;
+        plat::sound(SND_PICK);
+        advanceClock(5);
+      }
+      break;
     default: break;
   }
 }
@@ -120,7 +134,7 @@ bool Game::brewReady() const {
 
 void Game::startBrew(int r) {
   const Recipe &rc = RECIPES[r];
-  for (int k = 0; k < 3; k++) if (rc.in[k] && have(rc.in[k]) < rc.inN[k]) { toast("Missing ingredients."); plat::sound(SND_FAIL); return; }
+  for (int k = 0; k < 3; k++) if (rc.in[k] && have(rc.in[k]) < rc.inN[k]) { toast("Something's missing from the bench."); plat::sound(SND_FAIL); return; }
   for (int k = 0; k < 3; k++) if (rc.in[k]) takeItem(rc.in[k], rc.inN[k]);
   float dur = rc.minutes * (s.research[RS_CAULDRON] ? 0.5f : 1.0f);
   s.brewItem = rc.out; s.brewCount = rc.outN;
@@ -159,7 +173,7 @@ int Game::experiment() {
     if (ok && distinct == need) found = r;
   }
   if (found >= 0 && RECIPES[found].minLevel > s.level + 1) {
-    toast("It fizzles. You're not skilled enough yet.");
+    toast("It fizzles and sulks. That one is beyond you, for now.");
     found = -2;
   }
   if (found >= 0) {
@@ -176,7 +190,7 @@ int Game::experiment() {
       plat::sound(SND_LEVEL);
     }
     if (enough) startBrew(found);
-    else { toast("Recipe learned! Gather enough to brew it."); panel = P_NONE; }
+    else { toast("Written in the book. Gather enough to brew it properly."); panel = P_NONE; }
     nMix = 0;
     return found;
   }
@@ -184,7 +198,7 @@ int Game::experiment() {
   for (int i = 0; i < nMix; i++) takeItem(mix[i], 1);
   s.brewItem = IT_SLUDGE; s.brewCount = 1; s.brewDay = s.day; s.brewMin = s.minute + 10;
   if (s.brewMin >= NIGHT_START) s.brewMin = NIGHT_START - 1;
-  toast("Bubble... blorp. That's not right.");
+  toast("It blackens and dies. Caput mortuum: the dead head.");
   plat::sound(SND_FAIL);
   nMix = 0;
   panel = P_NONE;
@@ -292,7 +306,7 @@ void Game::spawnVisitor() {
       pick = v;
     }
   }
-  if (s.day == 1 && s.served == 0 && s.minute < 9 * 60) pick = 1;   // Mara starts things gently
+  if (s.day == 1 && s.served == 0 && s.minute < 9 * 60 && !visitorBusy(*this, 1)) pick = 1;   // Mara starts things gently
   if (pick < 0) return;
   Visitor &v = vis[slot];
   v = Visitor();
@@ -343,14 +357,16 @@ void Game::updateVisitors(float dt) {
             }
             if (n) v.shelf = (int8_t)opts[rng.range(0, n - 1)];
           }
-          if (v.shelf >= 0) { v.state = VS_BROWSE; v.w.go(shop, SHELF_POS[v.shelf].x, SHELF_POS[v.shelf].y + 18); v.timer = 3; }
+          v.timer = v.patience * 1.6f;   // how long they'll put up with the queue
+          if (v.shelf >= 0) { v.state = VS_BROWSE; v.w.go(shop, SHELF_POS[v.shelf].x, SHELF_POS[v.shelf].y + 18); }
           else { v.state = VS_QUEUE; v.w.go(shop, SHOP_CUSTOMER.x, SHOP_CUSTOMER.y); }
         }
         break;
       case VS_BROWSE:
         if (!v.w.moving) {
-          v.timer -= dt;
-          if (v.timer <= 0) {
+          if (v.timer > v.patience * 1.6f - 3) v.timer -= dt;   // three seconds of browsing
+          else {
+            v.timer = v.patience * 1.6f;
             ShelfState &st = s.shelves[v.shelf];
             if (st.count) { v.carry = st.item; st.count--; if (!st.count) st.item = 0; }
             v.state = VS_QUEUE; v.w.go(shop, SHOP_CUSTOMER.x, SHOP_CUSTOMER.y);
@@ -358,22 +374,32 @@ void Game::updateVisitors(float dt) {
         }
         break;
       case VS_QUEUE: {
-        // one at a time at the counter; the rest wait behind
+        // one at a time at the counter; the rest wait behind (and only so long)
         bool counterFree = true;
         for (int j = 0; j < 6; j++) if (j != i && vis[j].active && vis[j].state == VS_WAIT) counterFree = false;
+        v.timer -= dt;
+        if (v.timer <= 0) {
+          if (v.carry) { int sh = v.shelf >= 0 ? v.shelf : 0; s.shelves[sh].item = v.carry; s.shelves[sh].count++; v.carry = 0; }
+          char b[48]; snprintf(b, sizeof(b), "%s got tired of the queue.", d.name);
+          toast(b, d.portrait);
+          v.state = VS_LEAVE; v.happy = false;
+          v.w.go(shop, SHOP_DOOR.x, SHOP_DOOR.y - 4);
+          break;
+        }
         if (!v.w.moving) {
+          float qx = SHOP_CUSTOMER.x + (i % 2 ? 24 : -24) + (i / 2) * 6, qy = SHOP_CUSTOMER.y + 32 + (i / 2) * 10;
           if (counterFree) {
             if (dist2(v.w.x, v.w.y, SHOP_CUSTOMER.x, SHOP_CUSTOMER.y) > 9) v.w.go(shop, SHOP_CUSTOMER.x, SHOP_CUSTOMER.y);
-            else { v.state = VS_WAIT; v.timer = v.patience; v.w.flip = false; if (cur == MAP_SHOP) plat::sound(SND_BELL); }
-          } else if (dist2(v.w.x, v.w.y, SHOP_CUSTOMER.x, SHOP_CUSTOMER.y + 32) > 64) {
-            v.w.go(shop, SHOP_CUSTOMER.x + (i % 2 ? 24 : -24), SHOP_CUSTOMER.y + 32);
+            else { v.state = VS_WAIT; v.timer = clampf(v.timer, 40, v.patience); v.w.flip = false; if (cur == MAP_SHOP) plat::sound(SND_BELL); }
+          } else if (dist2(v.w.x, v.w.y, qx, qy) > 64) {
+            v.w.go(shop, qx, qy);
           }
         }
         break;
       }
       case VS_WAIT:
         v.timer -= dt;
-        if (!v.toldWaiting && cur != MAP_SHOP) { v.toldWaiting = true; toast("Someone is waiting in the shop!", d.portrait); }
+        if (!v.toldWaiting && cur != MAP_SHOP) { v.toldWaiting = true; toast("The shop bell rang. Someone is waiting.", d.portrait); }
         if (v.timer <= 0) {
           // gave up
           if (v.carry) { s.shelves[v.shelf >= 0 ? v.shelf : 0].count++; s.shelves[v.shelf >= 0 ? v.shelf : 0].item = v.carry; v.carry = 0; }
@@ -418,6 +444,8 @@ void Game::openDialog(int vi) {
   memset(&dlg, 0, sizeof(dlg));
   dlg.visitor = (int8_t)vi;
   dlg.portrait = d.portrait;
+  if (d.want) learn(d.want);                       // whatever they ask about, you can look up
+  if (d.quest && QUESTS[d.quest].item) learn(QUESTS[d.quest].item);
   snprintf(dlg.name, sizeof(dlg.name), "%s, %s", d.name, d.title);
   panel = P_DIALOG;
   wiz.flip = false;
@@ -425,19 +453,19 @@ void Game::openDialog(int vi) {
     if (v.carry) {
       int price = ITEMS[v.carry].value + d.pay;
       if (s.research[RS_LANTERNS]) price += price / 10;
-      snprintf(dlg.text, sizeof(dlg.text), "%s I'd like this %s. %d gold?", d.hello, ITEMS[v.carry].name, price);
+      snprintf(dlg.text, sizeof(dlg.text), "%s I'll take the %s, if you'll part with it. %d gold?", d.hello, ITEMS[v.carry].name, price);
       dlg.showItem = v.carry; dlg.showN = 1;
       setOpt(dlg, "Sell", DA_SELL);
       setOpt(dlg, "Haggle", DA_NEXT);
       setOpt(dlg, "Not for sale", DA_REFUSE);
     } else if (d.want && have(d.want)) {
       int price = ITEMS[d.want].value + d.pay;
-      snprintf(dlg.text, sizeof(dlg.text), "%s Your shelves are bare... Have you a %s? %d gold.", d.hello, ITEMS[d.want].name, price);
+      snprintf(dlg.text, sizeof(dlg.text), "%s Your shelves are bare. A %s from under the counter, perhaps? %d gold.", d.hello, ITEMS[d.want].name, price);
       dlg.showItem = d.want; dlg.showN = 1;
       setOpt(dlg, "Sell one", DA_GIVE);
       setOpt(dlg, "Sorry", DA_SORRY);
     } else {
-      snprintf(dlg.text, sizeof(dlg.text), "%s ...Nothing on the shelves for me, I'm afraid.", d.hello);
+      snprintf(dlg.text, sizeof(dlg.text), "%s Nothing on your shelves for me today.", d.hello);
       setOpt(dlg, "Come again", DA_SORRY);
     }
   } else if (d.kind == VK_REQUEST) {
@@ -504,14 +532,14 @@ void Game::dialogAction(int act) {
           price = price * 3 / 2;
           addGold(price); s.served++; addRenown(1 + d.tier);
           plat::sound(SND_COIN);
-          char b[240]; snprintf(b, sizeof(b), "Hmph. Fine, %d. %s", price, d.thanks);
+          char b[240]; snprintf(b, sizeof(b), "Robbery. Fine, %d. %s", price, d.thanks);
           closeWith(b, true);
         } else {
           s.shelves[v.shelf >= 0 ? v.shelf : 0].item = v.carry;
           s.shelves[v.shelf >= 0 ? v.shelf : 0].count++;
           v.carry = 0;
           plat::sound(SND_FAIL);
-          closeWith("Too rich for me. Good day.", false);
+          closeWith("At that price I'll go without. Good day.", false);
         }
         break;
       }
@@ -543,11 +571,11 @@ void Game::dialogAction(int act) {
       plat::sound(SND_LEVEL);
       char b[48]; snprintf(b, sizeof(b), "Quest: %s", QUESTS[q].title);
       toast(b);
-      closeWith("Good. I'll be back to see how you fare.", true);
+      closeWith("Good. I'll come back for it.", true);
       break;
     }
-    case DA_DECLINE: closeWith("As you wish.", false); break;
-    case DA_NOTYET: closeWith("Don't keep me waiting too long.", false); break;
+    case DA_DECLINE: closeWith("Suit yourself.", false); break;
+    case DA_NOTYET: closeWith("Then I'll come back. Don't make me come back twice.", false); break;
     case DA_HANDOVER: {
       int q = d.quest;
       const QuestDef &qd = QUESTS[q];
@@ -578,7 +606,7 @@ void Game::dialogAction(int act) {
       addGold(-30);
       static const uint8_t RARE[] = {IT_SEED_MOON, IT_SEED_NIGHT, IT_SEED_GLOW, IT_SEED_FIRE, IT_SEED_PUMPKIN};
       for (int k = 0; k < 5; k++) addItem(RARE[rng.range(0, 4)], 1, true);
-      toast("+5 rare seeds", SPR_I_POUCH_B);
+      toast("+5 rare seeds", SPR_I_SEED_MOONWORT);
       plat::sound(SND_COIN);
       closeWith(QUESTS[3].done, true);
       break;

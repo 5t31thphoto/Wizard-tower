@@ -6,9 +6,9 @@ The day is for building up, and the night tests it.
 
 | Day (06:00 to 19:00) | Night |
 |---|---|
-| Gather in the forest (three zones) | 40 s to place defences, then waves from the portal and the road |
-| Garden: plant, water, harvest | Auto-bolt, spells, quick potions |
-| Cauldron: brew known recipes, experiment for new ones | Bosses every fifth night |
+| Gather in the forest (three zones) | Tower defense: build between waves (45 s, then 20 s), waves follow the route to the door |
+| Garden: plant, water, harvest; greenhouse seedlings; market stall | Essence buys and upgrades defences; charms brewed by day build them free |
+| Cauldron: brew known recipes, experiment for new ones | The wizard: auto-bolt, blocks up to 3, spells, quick potions |
 | Shop: stock shelves, serve customers, haggle | Thieves, flyers, ghosts, splitters, healers, summoners |
 | Quests and special visitors | Spoils and renown at dawn; a breach costs a quarter of your gold |
 | Research at the bookcase | |
@@ -40,12 +40,15 @@ There are about 80 visitors, each with their own lines. They come in four kinds:
 
 ## The night
 
-Creatures follow a flow field (shortest path to the keep door). Barricades cost extra on that
-field, so creatures go around when they can and smash through when they can't. Ghosts ignore
-barricades, flyers go straight, and saboteurs and ember elementals ruin traps they cross.
+A tower defense. Creatures follow a flow field (shortest path to the keep door). Palisades cost
+extra on that field, so creatures go around when they can and smash through when they can't.
+Ghosts ignore barricades, flyers go straight, and saboteurs and ember elementals jam traps they
+cross. The route (red dots) is shown while building. Towers must stand within 4 tiles of it and
+traps must lie on it.
 
-The keep's door lamp throws a weak spark of its own, but the wizard and the defences do the
-real work.
+Defences (level 1 to 3) stay from night to night, so the layout grows with the days. Essence comes
+from the night itself (a starting amount by level and nights survived), from kills, from cleared
+waves, and as a bonus for sending a wave early.
 
 There are six bosses, one every fifth night:
 
@@ -55,3 +58,5 @@ There are six bosses, one every fifth night:
 4. Vorthax
 5. The Watcher Beyond
 6. Frostmother
+
+Full expected behaviour, for review: `docs/dev/DEV_REVIEW.md`.

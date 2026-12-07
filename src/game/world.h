@@ -13,12 +13,12 @@ enum ObjKind : uint8_t {
   OK_DOOR,        // into the tower
   OK_EXIT,        // to another map: a = map, b = arrival spot
   OK_SHELF,       // shop shelf: a = shelf index
-  OK_CAULDRON, OK_COUNTER, OK_BED, OK_BOOKCASE, OK_WELL, OK_PORTAL, OK_BRAMBLE, OK_SIGN
+  OK_CAULDRON, OK_COUNTER, OK_BED, OK_BOOKCASE, OK_WELL, OK_PORTAL, OK_BRAMBLE, OK_SIGN, OK_MARKET, OK_GREENHOUSE
 };
 
 #define MAX_TW 48
 #define MAX_TH 30
-#define MAX_OBJ 200
+#define MAX_OBJ 320
 
 struct Obj {
   uint16_t sprite;
@@ -52,6 +52,10 @@ struct Map {
 struct Path { int n = 0, i = 0; int16_t x[256], y[256]; };
 bool findPath(const Map &m, float sx, float sy, int gx, int gy, Path &out, const Obj *nextTo = nullptr);
 bool lineFree(const Map &m, float ax, float ay, float bx, float by);
+// the free tile nearest to (tx, ty) (by steps through any tiles); false if the map has none
+bool nearestFree(const Map &m, int &tx, int &ty);
+// true where a creature walking toward the keep would tread (filled by the game from the flow field)
+bool inClearing(int tx, int ty);
 
 // the night: distance (in steps) from every tile to the keep door; 0xFFFF = unreachable.
 // blocked tiles (barricades) cost extra instead of being walls, so creatures go round when they can
@@ -64,6 +68,7 @@ extern const Spot KEEP_DOOR, ROAD_IN, PATH_TURN, FOREST_EXIT, GROUNDS_FROM_FORES
 extern const Spot SHOP_DOOR, SHOP_SERVE, SHOP_CUSTOMER, SHOP_BED, FOREST_ENTRY;
 extern const Spot SHELF_POS[6];
 extern const Spot NIGHT_SPAWN[3];
+extern const Spot MARKET_POS;
 Spot plotPos(int i);   // top-left of a 2x2-tile garden plot
 #define MAX_PLOTS 12
 

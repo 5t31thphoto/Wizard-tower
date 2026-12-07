@@ -31,7 +31,13 @@ uint32_t ms();
 void sound(int id);                         // SndId below
 bool saveBlob(const void *data, size_t len);
 bool loadBlob(void *data, size_t len);
+void *bigAlloc(size_t len);                 // big buffers (PSRAM on the device)
+void bigFree(void *p);
+long readFile(const char *path, void *buf, size_t max);
+void present();                             // push the frame to the screen now (used during boot)   // SD card; -1 if missing (only needed with WK_SPRITES_ON_SD)
 }
+// unpacks the sprite pixels; nullptr when all is well, otherwise a message for the screen
+const char *assetsInit();
 
 enum SndId { SND_STEP = 0, SND_TAP, SND_PICK, SND_COIN, SND_BREW, SND_DOOR, SND_BELL, SND_ZAP, SND_BOOM, SND_HIT,
              SND_HURT, SND_LEVEL, SND_NIGHT, SND_DAWN, SND_FAIL, SND_PLANT, SND_CHOP, SND_SPELL, SND_COUNT };

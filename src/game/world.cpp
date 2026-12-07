@@ -3,10 +3,10 @@
 
 // ------------------------------------------------------------------ fixed places
 const Spot KEEP_DOOR = {320, 200};           // the tower door on the grounds
-const Spot ROAD_IN = {-12, 368};             // visitors walk in along the road from the west
-const Spot PATH_TURN = {320, 368};           // where the road meets the tower path
-const Spot FOREST_EXIT = {8, 152};           // west edge of the grounds, toward the forest
-const Spot GROUNDS_FROM_FOREST = {40, 152};
+const Spot ROAD_IN = {-12, 352};             // visitors walk in along the road from the west
+const Spot PATH_TURN = {320, 352};           // where the road meets the tower path
+const Spot FOREST_EXIT = {8, 160};           // west edge of the grounds, the trail into the forest
+const Spot GROUNDS_FROM_FOREST = {40, 160};
 const Spot GROUNDS_FROM_SHOP = {320, 216};
 const Spot SHOP_DOOR = {168, 232};
 const Spot SHOP_SERVE = {168, 120};          // behind the counter
@@ -14,7 +14,9 @@ const Spot SHOP_CUSTOMER = {168, 168};       // in front of it
 const Spot SHOP_BED = {40, 200};
 const Spot FOREST_ENTRY = {744, 248};
 const Spot SHELF_POS[6] = {{72, 84}, {128, 84}, {40, 150}, {40, 200}, {280, 172}, {280, 214}};
-const Spot NIGHT_SPAWN[3] = {{64, 120}, {-10, 368}, {650, 260}};   // the portal, the road, the east meadow
+// where the night comes from: in front of the portal (NW), the road from the west, the road from the east
+const Spot NIGHT_SPAWN[3] = {{56, 136}, {8, 352}, {632, 352}};
+const Spot MARKET_POS = {232, 328};
 
 Spot plotPos(int i) {
   Spot s;
@@ -83,54 +85,78 @@ static bool adjacentTo(const Map &m, int tx, int ty, const Obj *o) {
 }
 
 bool lineFree(const Map &m, float ax, float ay, float bx, float by) {
+  // walk the line in 2 px steps; the body is about 8 px wide, so check both shoulders and the middle
   float d = sqrtf(dist2(ax, ay, bx, by));
-  int n = (int)(d / 4) + 1;
+  int n = (int)(d / 2) + 1;
   for (int i = 0; i <= n; i++) {
     float t = (float)i / n;
     float x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
-    // check the body's width too
-    for (int k = -1; k <= 1; k += 2) {
-      int tx = (int)((x + k * 4) / TILE), ty = (int)(y / TILE);
-      if (!m.free(tx, ty)) return false;
-    }
+    int ty = (int)(y / TILE);
+    if (!m.free((int)((x - 4) / TILE), ty) || !m.free((int)(x / TILE), ty) || !m.free((int)((x + 4) / TILE), ty)) return false;
   }
   return true;
 }
 
+bool nearestFree(const Map &m, int &tx, int &ty) {
+  tx = clampi(tx, 0, m.w - 1); ty = clampi(ty, 0, m.h - 1);
+  if (m.free(tx, ty)) return true;
+  // rings outward: the closest free tile, whatever is in between
+  for (int r = 1; r < 48; r++) {
+    int best = -1, bd = 1 << 30;
+    for (int y = ty - r; y <= ty + r; y++)
+      for (int x = tx - r; x <= tx + r; x++) {
+        if (abs(x - tx) != r && abs(y - ty) != r) continue;
+        if (!m.free(x, y)) continue;
+        int d = (x - tx) * (x - tx) + (y - ty) * (y - ty);
+        if (d < bd) { bd = d; best = y * m.w + x; }
+      }
+    if (best >= 0) { tx = best % m.w; ty = best / m.w; return true; }
+  }
+  return false;
+}
+
+// Breadth-first over free tiles only. If the goal tile is blocked (a tree, a building), the walk
+// ends at the reachable free tile closest to it, so a tap anywhere is safe: nobody ever steps into
+// something solid.
 bool findPath(const Map &m, float sx, float sy, int gx, int gy, Path &out, const Obj *nextTo) {
   out.n = out.i = 0;
   int W = m.w, H = m.h;
-  int st = (int)sy / TILE * W + (int)sx / TILE;
-  if (st < 0 || st >= W * H) return false;
+  int sx_t = clampi((int)sx / TILE, 0, W - 1), sy_t = clampi((int)sy / TILE, 0, H - 1);
+  if (!m.free(sx_t, sy_t) && !nearestFree(m, sx_t, sy_t)) return false;
+  int st = sy_t * W + sx_t;
+  gx = clampi(gx, 0, W - 1); gy = clampi(gy, 0, H - 1);
   for (int i = 0; i < W * H; i++) s_prev[i] = -1;
   int qh = 0, qt = 0;
   s_queue[qt++] = (int16_t)st;
   s_prev[st] = (int16_t)st;
   int goal = -1;
-  bool goalFree = m.free(gx, gy);
+  int closest = st, closeD = 1 << 30;
   while (qh < qt) {
     int c = s_queue[qh++];
     int cx = c % W, cy = c / W;
     if (nextTo ? adjacentTo(m, cx, cy, nextTo) : (cx == gx && cy == gy)) { goal = c; break; }
+    int d = (cx - gx) * (cx - gx) + (cy - gy) * (cy - gy);
+    if (d < closeD) { closeD = d; closest = c; }
     static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DY[8] = {0, 0, 1, -1, 1, -1, 1, -1};
     for (int k = 0; k < 8; k++) {
       int nx = cx + DX[k], ny = cy + DY[k];
-      if (!m.inside(nx, ny)) continue;
+      if (!m.free(nx, ny)) continue;
       int n = ny * W + nx;
       if (s_prev[n] >= 0) continue;
-      bool ok = m.free(nx, ny) || (!nextTo && !goalFree && nx == gx && ny == gy);
-      if (!ok) continue;
       if (k >= 4 && (!m.free(cx + DX[k], cy) || !m.free(cx, cy + DY[k]))) continue;   // no corner cutting
       s_prev[n] = (int16_t)c;
       s_queue[qt++] = (int16_t)n;
     }
   }
-  if (goal < 0) return false;
-  // walk back
+  if (goal < 0) {
+    if (nextTo) return false;          // can't get next to it at all
+    goal = closest;                    // as near as the ground allows
+  }
   int tmp[256], n = 0;
   for (int c = goal; c != st && n < 256; c = s_prev[c]) tmp[n++] = c;
-  // smooth: from where we stand, skip to the farthest tile we can walk to in a straight line
   float cx = sx, cy = sy;
+  // starting inside something solid (shouldn't happen, but never stay stuck): step out first
+  if (!m.free((int)sx / TILE, (int)sy / TILE)) { cx = sx_t * TILE + TILE / 2; cy = sy_t * TILE + TILE / 2; out.x[out.n] = (int16_t)cx; out.y[out.n] = (int16_t)cy; out.n++; }
   int i = n - 1;
   while (i >= 0 && out.n < 256) {
     int j = i;
@@ -182,21 +208,30 @@ static void fillG(Map &m, int x0, int y0, int x1, int y1, uint8_t g) {
   for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (m.inside(x, y)) m.ground[y * m.w + x] = g;
 }
 
+// The keep stands in a clearing at the edge of the forest. Trees close in on every side; three
+// ways in: the village road (west to east along the bottom), the forest trail (west, past the
+// old portal), and the tower path down to the road.
+bool inClearing(int tx, int ty) {
+  float dx = (tx - 21) / 13.5f, dy = (ty - 15.5f) / 10.0f;
+  float wob = 0.10f * sinf(tx * 0.9f) + 0.08f * cosf(ty * 1.3f);
+  if (dx * dx + dy * dy < 1.0f + wob) return true;
+  if (tx >= 24 && tx <= 36 && ty >= 6 && ty <= 20) return true;   // the garden's corner
+  return false;
+}
+
+static bool isTrail(const Map &m, int tx, int ty) { return m.inside(tx, ty) && m.ground[ty * m.w + tx] == G_DIRT; }
+
 void buildGrounds(Map &m, int plots) {
   m.id = MAP_GROUNDS; m.w = 40; m.h = 30; m.nObj = 0; m.indoor = false;
   Rng r; r.s = 777;
-  // grass with a few lighter patches (smooth blobs, not a checkerboard)
   for (int y = 0; y < m.h; y++)
-    for (int x = 0; x < m.w; x++) {
-      float v = sinf(x * 0.37f + 1.3f) * sinf(y * 0.41f + 0.4f) + 0.6f * sinf((x + y) * 0.23f) * cosf((x - y) * 0.19f + 2.0f);
-      (void)v; m.ground[y * m.w + x] = G_GRASS;
-    }
-  fillG(m, 0, 22, 39, 23, G_DIRT);        // the road
-  fillG(m, 19, 13, 20, 21, G_DIRT);       // the tower path
+    for (int x = 0; x < m.w; x++) m.ground[y * m.w + x] = inClearing(x, y) ? G_GRASS : G_DARK;
+  fillG(m, 0, 21, 39, 22, G_DIRT);        // the village road
+  fillG(m, 19, 13, 20, 20, G_DIRT);       // the tower path
   fillG(m, 16, 12, 23, 13, G_COBBLE);     // the yard
-  fillG(m, 0, 9, 15, 9, G_DIRT);          // to the forest
-  fillG(m, 1, 10, 14, 10, G_DIRT);
-  fillG(m, 15, 9, 16, 12, G_DIRT);
+  fillG(m, 0, 9, 15, 10, G_DIRT);         // the forest trail
+  fillG(m, 15, 10, 16, 12, G_DIRT);
+  fillG(m, 3, 7, 4, 8, G_DIRT);           // the spur to the portal
   fillG(m, 21, 10, 26, 11, G_DIRT);       // to the garden
   // the tower (door at its feet)
   m.add(SPR_B_TOWER, 320, 216, OK_DECOR, -4, -9, 3, -2);
@@ -211,47 +246,54 @@ void buildGrounds(Map &m, int plots) {
   }
   m.add(SPR_W_FENCE_LONG, 460, 122);
   m.add(SPR_W_FENCE_LONG_B, 524, 122);
-  m.add(SPR_W_FENCE_POST, 576, 122);
-  Obj &well = m.add(SPR_W_WELL, 410, 168, OK_WELL, 0, -1, 0, 0);
-  (void)well;
+  m.add(SPR_W_WELL, 410, 168, OK_WELL, 0, -1, 0, 0);
   m.add(SPR_W_SCRYING_CAULDRON, 392, 184, OK_DECOR, 0, 0, 0, 0);
-  m.add(SPR_B_GREENHOUSE, 600, 112, OK_DECOR, -2, -3, 2, -1);
-  // the portal, where the night comes from
-  Obj &portal = m.add(SPR_W_PORTAL_ARCH, 64, 120, OK_PORTAL, -1, -1, 1, 0);
-  (void)portal;
-  // the road: stall, lanterns, sign, a cottage on the far side
-  m.add(SPR_W_MARKET_STALL, 400, 340, OK_DECOR, -1, -1, 1, 0);
+  Obj &gh = m.add(SPR_B_GREENHOUSE, 168, 296, OK_GREENHOUSE, -2, -3, 2, -1);
+  (void)gh;
+  // the portal, deep in the trees, where the night comes from
+  m.add(SPR_W_PORTAL_ARCH, 56, 112, OK_PORTAL, -1, -1, 1, 0);
+  // by the road: the market stall, lanterns, the sign
+  m.add(SPR_W_MARKET_STALL, MARKET_POS.x, MARKET_POS.y, OK_MARKET, -1, -1, 1, 0);
   m.add(SPR_W_LANTERN_POST, 296, 260, OK_DECOR, 0, 0, 0, 0);
   m.add(SPR_W_LANTERN_POST, 344, 260, OK_DECOR, 0, 0, 0, 0);
-  m.add(SPR_W_LANTERN_POST_C, 296, 340, OK_DECOR, 0, 0, 0, 0);
-  Obj &sign = m.add(SPR_W_SIGN_A, 280, 360, OK_SIGN, 0, 0, 0, 0);
-  (void)sign;
-  m.add(SPR_B_COTTAGE, 600, 476, OK_DECOR, -2, -3, 2, -1);
-  m.add(SPR_W_POND, 150, 470, OK_DECOR, -2, -2, 2, -1);
+  m.add(SPR_W_LANTERN_POST_C, 344, 330, OK_DECOR, 0, 0, 0, 0);
+  m.add(SPR_W_SIGN_A, 280, 332, OK_SIGN, 0, 0, 0, 0);
   m.add(SPR_W_BANNER_PURPLE, 250, 200, OK_DECOR, 0, 0, 0, 0);
   m.add(SPR_W_BANNER_BLUE, 392, 220, OK_DECOR, 0, 0, 0, 0);
-  // the forest edge: trees along the north and west (a gap for the forest path)
-  static const uint16_t TREES[] = {SPR_W_TREE_OAK, SPR_W_PINE, SPR_W_TREE_TEAL, SPR_W_TREE_OAK_B, SPR_W_PINE_B, SPR_W_TREE_TEAL_B, SPR_W_TREE_PINK, SPR_W_TREE_ROUND};
-  for (int x = 8; x < 640; x += 30 + (int)(r.next() % 14)) {
-    if (x > 240 && x < 400) continue;   // behind the tower
-    m.add(TREES[r.next() % 8], x, 44 + (int)(r.next() % 14), OK_DECOR, 0, -1, 0, 0);
-  }
-  for (int y = 180; y < 340; y += 34 + (int)(r.next() % 12))
-    m.add(TREES[r.next() % 8], 14 + (int)(r.next() % 10), y, OK_DECOR, 0, -1, 0, 0);
-  for (int y = 410; y < 480; y += 36)
-    m.add(TREES[r.next() % 8], 30 + (int)(r.next() % 20), y, OK_DECOR, 0, -1, 0, 0);
-  // the east meadow
-  m.add(SPR_W_TREE_PLUM, 620, 220, OK_DECOR, 0, -1, 0, 0);
-  m.add(SPR_W_PINE, 630, 330, OK_DECOR, 0, -1, 0, 0);
-  // flowers and bushes (no footprint: just pretty)
-  static const uint16_t SMALL[] = {SPR_W_FLOWER_PATCH, SPR_W_FLOWER_S, SPR_W_FLOWER_S2, SPR_W_BUSH_SMALL, SPR_W_FLOWER_BLUE, SPR_W_BUSH_FLOWERS, SPR_W_SPROUT_TINY};
-  for (int k = 0; k < 40; k++) {
-    int x = 60 + (int)(r.next() % 560), y = 70 + (int)(r.next() % 400);
+  m.add(SPR_W_POND, 104, 456, OK_DECOR, -2, -2, 2, -1);
+  // the forest: trees on a jittered grid everywhere outside the clearing, kept off the trails
+  static const uint16_t TREES[] = {SPR_W_TREE_OAK, SPR_W_PINE, SPR_W_TREE_TEAL, SPR_W_TREE_OAK_B, SPR_W_PINE_B,
+                                   SPR_W_TREE_TEAL_B, SPR_W_TREE_ROUND, SPR_W_PINE, SPR_W_TREE_OAK};
+  static const uint16_t UNDER[] = {SPR_W_BUSH_GREEN, SPR_W_BUSH_ROUND, SPR_W_BUSH_PINE, SPR_W_BUSH_TEAL, SPR_W_BUSH_C,
+                                   SPR_W_BUSH_ROUND2, SPR_W_MUSHROOM_RED_S, SPR_W_ROCK_MOSS, SPR_W_BUSH_BERRY};
+  for (int gy = 0; gy < m.h + 1; gy += 2)
+    for (int gx = 0; gx < m.w; gx += 2) {
+      int tx = gx + (int)(r.next() % 2), ty = gy + (int)(r.next() % 2);
+      if (!m.inside(tx, ty)) continue;
+      bool clear = inClearing(tx, ty);
+      // keep a tile of room either side of every trail, and the portal's ground
+      bool nearTrail = false;
+      for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (isTrail(m, tx + dx, ty + dy)) nearTrail = true;
+      if (nearTrail || (tx <= 6 && ty >= 4 && ty <= 8) || (tx >= 4 && tx <= 9 && ty >= 26)) continue;
+      if (clear) {
+        // the clearing's rim gets the odd young tree or bush
+        bool rim = !inClearing(tx - 2, ty) || !inClearing(tx + 2, ty) || !inClearing(tx, ty - 2) || !inClearing(tx, ty + 2);
+        if (rim && r.chance(0.35f)) m.add(UNDER[r.next() % 9], tx * TILE + 8, (ty + 1) * TILE - 1, OK_DECOR, 0, 0, 0, 0);
+        continue;
+      }
+      if (r.chance(0.12f)) { m.add(UNDER[r.next() % 9], tx * TILE + 8, (ty + 1) * TILE - 1, OK_DECOR, 0, 0, 0, 0); continue; }
+      Obj &t = m.add(TREES[r.next() % 9], tx * TILE + 8, (ty + 1) * TILE - 1, OK_DECOR, 0, 0, 0, 0);
+      t.flip = r.chance(0.5f);
+    }
+  // flowers and tufts in the clearing (no footprint: just pretty)
+  static const uint16_t SMALL[] = {SPR_W_FLOWER_PATCH, SPR_W_FLOWER_S, SPR_W_FLOWER_S2, SPR_W_SPROUT_TINY, SPR_W_FLOWER_BLUE, SPR_W_BUSH_FLOWERS};
+  for (int k = 0; k < 34; k++) {
+    int x = 120 + (int)(r.next() % 440), y = 90 + (int)(r.next() % 330);
     int tx = x / TILE, ty = y / TILE;
-    if (m.ground[ty * m.w + tx] != G_GRASS && m.ground[ty * m.w + tx] != G_GRASS_B) continue;
-    if (x > 250 && x < 390 && y < 230) continue;
-    if (x > 420 && x < 590 && y > 110 && y < 330) continue;
-    m.add(SMALL[r.next() % 7], x, y);
+    if (m.ground[ty * m.w + tx] != G_GRASS) continue;
+    if (tx >= 15 && tx <= 24 && ty <= 14) continue;
+    if (tx >= 26 && ty <= 20 && tx <= 36) continue;
+    m.add(SMALL[r.next() % 6], x, y);
   }
   Obj &ex = m.add(NO_SPRITE, FOREST_EXIT.x, FOREST_EXIT.y + 8, OK_EXIT);
   ex.a = MAP_FOREST; ex.hitW = 24; ex.hitH = 40;

@@ -1,8 +1,13 @@
-// The night: the portal opens and things come for the keep. Set traps, cast, survive till dawn.
+// The night: a tower defense. The portal and the road spit out waves of creatures that follow the
+// shortest way to the keep door. Between waves you build and upgrade defences with essence (and
+// any charms you brewed by day); during waves the wizard fights alongside them.
 #include "game.h"
 
 static const int DOOR_TX = 20, DOOR_TY = 13;
 
+static int lanesOpen(int nights) { return nights >= 2 ? 3 : 2; }
+
+// ------------------------------------------------------------------ small helpers
 void Game::addFx(uint8_t kind, float x, float y, uint16_t color, const char *txt, float life, float x2, float y2) {
   for (auto &f : fx) {
     if (f.alive) continue;
@@ -23,16 +28,6 @@ void Game::shoot(float x, float y, float tx, float ty, float speed, float dmg, u
   }
 }
 
-void Game::rebuildFlow() {
-  Map &m = maps[MAP_GROUNDS];
-  memset(barricadeCost, 0, sizeof(barricadeCost));
-  for (int i = 0; i < s.nDefs; i++)
-    if (s.defs[i].type == DF_BARRICADE && s.defs[i].hp > 0) barricadeCost[s.defs[i].ty * m.w + s.defs[i].tx] = 12;
-  // the keep door tile itself is inside the footprint edge; aim at the yard in front of it
-  buildFlow(m, DOOR_TX, DOOR_TY, barricadeCost, flow);
-  buildFlow(m, DOOR_TX, DOOR_TY, nullptr, flowGhost);
-}
-
 int Game::nearestEnemy(float x, float y, float range, int except) const {
   int best = -1; float bd = range * range;
   for (int i = 0; i < 64; i++) {
@@ -43,20 +38,192 @@ int Game::nearestEnemy(float x, float y, float range, int except) const {
   return best;
 }
 
+static float defX(const DefState &d) { return d.tx * TILE + 8.0f; }
+static float defY(const DefState &d) { return d.ty * TILE + 14.0f; }
+static float lvlMul(const DefState &d) { return 1.0f + 0.6f * (d.level - 1); }
+
+float Game::defRange(const DefState &d) const {
+  const DefenceDef &dd = DEFENCES[d.type];
+  return dd.range + (dd.kind == DK_TOWER ? 10.0f * (d.level - 1) : 0);
+}
+
+int Game::defAt(int tx, int ty) const {
+  for (int i = 0; i < s.nDefs; i++) if (s.defs[i].tx == tx && s.defs[i].ty == ty) return i;
+  return -1;
+}
+
+int Game::upgradeCost(int d) const {
+  const DefState &df = s.defs[d];
+  if (df.level >= DEF_MAX_LEVEL) return 0;
+  return (int)(DEFENCES[df.type].cost * (df.level == 1 ? 1.2f : 2.4f));
+}
+
+// ------------------------------------------------------------------ the way they come
+void Game::rebuildFlow() {
+  Map &m = maps[MAP_GROUNDS];
+  memset(barricadeCost, 0, sizeof(barricadeCost));
+  for (int i = 0; i < s.nDefs; i++)
+    if (s.defs[i].type == DF_BARRICADE && s.defs[i].hp > 0) barricadeCost[s.defs[i].ty * m.w + s.defs[i].tx] = 14;
+  buildFlow(m, DOOR_TX, DOOR_TY, barricadeCost, flow);
+  buildFlow(m, DOOR_TX, DOOR_TY, nullptr, flowGhost);
+  markRoutes();
+}
+
+// every tile a creature will step on, following the flow downhill from each open gate
+void Game::markRoutes() {
+  Map &m = maps[MAP_GROUNDS];
+  memset(routeMask, 0, sizeof(routeMask));
+  static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
+  for (int g = 0; g < lanesOpen(s.nights); g++) {
+    int tx = clampi(NIGHT_SPAWN[g].x / TILE, 0, m.w - 1), ty = clampi(NIGHT_SPAWN[g].y / TILE, 0, m.h - 1);
+    for (int step = 0; step < 200; step++) {
+      int c = ty * m.w + tx;
+      routeMask[c] = 1;
+      if (flow[c] == 0 || flow[c] == 0xFFFF) break;
+      int best = c;
+      for (int q = 0; q < 4; q++) {
+        int nx = tx + DX[q], ny = ty + DY[q];
+        if (m.inside(nx, ny) && flow[ny * m.w + nx] < flow[best]) best = ny * m.w + nx;
+      }
+      if (best == c) break;
+      tx = best % m.w; ty = best / m.w;
+    }
+  }
+  // the whole width of a trail counts: creatures brush past the next tile over
+  static uint8_t wide[MAX_TW * MAX_TH];
+  memcpy(wide, routeMask, sizeof(wide));
+  for (int y = 0; y < m.h; y++)
+    for (int x = 0; x < m.w; x++) {
+      if (!routeMask[y * m.w + x]) continue;
+      for (int q = 0; q < 4; q++) {
+        int nx = x + DX[q], ny = y + DY[q];
+        if (!m.free(nx, ny)) continue;
+        uint8_t g = m.ground[ny * m.w + nx];
+        if (g == G_DIRT || g == G_COBBLE || g == G_COBBLE_B) wide[ny * m.w + nx] = 1;
+      }
+    }
+  memcpy(routeMask, wide, sizeof(wide));
+  // towers must stand within 4 tiles of the route (value 2 = near the route, not on it)
+  for (int y = 0; y < m.h; y++)
+    for (int x = 0; x < m.w; x++) {
+      if (routeMask[y * m.w + x] != 1) continue;
+      for (int dy = -4; dy <= 4; dy++)
+        for (int dx = -4; dx <= 4; dx++) {
+          int nx = x + dx, ny = y + dy;
+          if (m.inside(nx, ny) && routeMask[ny * m.w + nx] == 0) routeMask[ny * m.w + nx] = 2;
+        }
+    }
+}
+
+bool Game::canPlace(int type, int tx, int ty, const char **why) const {
+  const Map &m = maps[MAP_GROUNDS];
+  const char *w = nullptr;
+  const DefenceDef &d = DEFENCES[type];
+  if (!m.inside(tx, ty)) w = "That's off the grounds.";
+  else if (defAt(tx, ty) >= 0) w = "Something is already there.";
+  else if (abs(tx - DOOR_TX) <= 1 && ty >= DOOR_TY - 1 && ty <= DOOR_TY) w = "Keep the door clear.";
+  else if (d.kind == DK_TOWER) {
+    if (!m.free(tx, ty)) w = "No room there.";
+    else if (routeMask[ty * m.w + tx] == 1) w = "Towers go beside the path.";
+    else if (routeMask[ty * m.w + tx] == 0) w = "Too far from the path to help.";
+  } else {
+    if (routeMask[ty * m.w + tx] != 1) w = "Traps and palisades go on the path.";
+  }
+  if (!w && s.nDefs >= MAX_DEFS) w = "No room for more defences.";
+  if (why) *why = w;
+  return w == nullptr;
+}
+
+void Game::placeDefence(int tx, int ty) {
+  int type = placing - 1;
+  if (type < 0 || type >= DF_COUNT) { placing = 0; return; }
+  const DefenceDef &dd = DEFENCES[type];
+  const char *why = nullptr;
+  if (!canPlace(type, tx, ty, &why)) { toast(why); plat::sound(SND_FAIL); return; }
+  bool free = have(dd.item) > 0;
+  if (!free && essence < dd.cost) { toast("Not enough essence."); plat::sound(SND_FAIL); placing = 0; return; }
+  if (free) takeItem(dd.item, 1); else essence -= dd.cost;
+  DefState &d = s.defs[s.nDefs];
+  d.type = (uint8_t)type; d.tx = (uint8_t)tx; d.ty = (uint8_t)ty; d.level = 1; d.hp = (int16_t)dd.hp;
+  defRt[s.nDefs] = DefRt();
+  s.nDefs++;
+  if (type == DF_BARRICADE) rebuildFlow();
+  plat::sound(SND_PLANT);
+  addFx(FX_RING, tx * TILE + 8, ty * TILE + 12, ui::GOOD, nullptr, 0.4f);
+  // keep placing the same kind while it can be afforded
+  if (!have(dd.item) && essence < dd.cost) placing = 0;
+}
+
+bool Game::upgradeDefence(int d, bool withGold) {
+  if (d < 0 || d >= s.nDefs) return false;
+  DefState &df = s.defs[d];
+  int c = upgradeCost(d);
+  if (!c) return false;
+  if (withGold) { if ((int)s.gold < c * 2) return false; addGold(-c * 2); }
+  else { if (essence < c) return false; essence -= c; }
+  df.level++;
+  if (DEFENCES[df.type].kind == DK_BLOCK) df.hp = (int16_t)(DEFENCES[df.type].hp * df.level);
+  plat::sound(SND_LEVEL);
+  addFx(FX_RING, defX(df), defY(df) - 8, ui::GOLD, nullptr, 0.5f);
+  return true;
+}
+
+void Game::removeDefence(int d) {
+  if (d < 0 || d >= s.nDefs) return;
+  DefState df = s.defs[d];
+  const DefenceDef &dd = DEFENCES[df.type];
+  if (night) {
+    int spent = dd.cost;
+    if (df.level >= 2) spent += (int)(dd.cost * 1.2f);
+    if (df.level >= 3) spent += (int)(dd.cost * 2.4f);
+    essence += spent / 2;
+  } else addItem(dd.item, 1);
+  for (int i = d; i + 1 < s.nDefs; i++) { s.defs[i] = s.defs[i + 1]; defRt[i] = defRt[i + 1]; }
+  s.nDefs--;
+  rebuildFlow();
+  plat::sound(SND_PICK);
+}
+
 // ------------------------------------------------------------------ dusk
+void Game::planWaves() {
+  int n = s.nights;
+  waves = clampi(3 + n / 2, 3, 7);
+  int maxT = enemyTier();
+  int lanes = lanesOpen(n);
+  for (int w = 0; w < waves; w++) {
+    WavePlan &p = plan[w];
+    memset(&p, 0, sizeof(p));
+    int total = clampi(5 + w * 2 + n, 5, 22);
+    for (int k = 0; k < 2; k++) {
+      int pick = -1;
+      for (int tries = 0; tries < 80 && pick < 0; tries++) {
+        int e = rng.range(0, ENEMY_COUNT - 1);
+        const EnemyDef &d = ENEMIES[e];
+        if (d.boss || d.tier > maxT || (d.tier < maxT - 2 && tries < 60)) continue;
+        if (k == 1 && e == p.type[0] && tries < 70) continue;
+        pick = e;
+      }
+      if (pick < 0) pick = 0;
+      p.type[k] = (uint8_t)pick;
+      p.lane[k] = (uint8_t)((w + k) % lanes);
+    }
+    p.n[0] = (uint8_t)(total * 3 / 5);
+    p.n[1] = (uint8_t)(total - p.n[0]);
+    p.boss = false;
+  }
+  bossPending = -1;
+  if ((n + 1) % 5 == 0) {
+    int b = clampi((n + 1) / 5 - 1, 0, 5), k = 0;
+    for (int i = 0; i < ENEMY_COUNT; i++) if (ENEMIES[i].boss) { if (k == b) { bossPending = i; break; } k++; }
+    if (bossPending >= 0) plan[waves - 1].boss = true;
+  }
+}
+
 void Game::startNight() {
   night = true;
   nightPhase = 0;
-  prepT = 40;
   wave = 0;
-  int n = s.nights + 1;
-  waves = clampi(2 + n / 2, 2, 6);
-  bossPending = -1;
-  if (n % 5 == 0) {
-    int b = clampi(n / 5 - 1, 0, 5);
-    int k = 0;
-    for (int i = 0; i < ENEMY_COUNT; i++) if (ENEMIES[i].boss) { if (k == b) { bossPending = i; break; } k++; }
-  }
+  spawnLeft = 0;
   for (auto &e : en) e.alive = false;
   for (auto &p : pr) p.alive = false;
   for (auto &p : pk) p.alive = false;
@@ -71,39 +238,43 @@ void Game::startNight() {
   wizHp = wizMax;
   manaMax = 50 + (s.research[RS_MANA] ? 40 : 0) + s.level * 3;
   mana = manaMax;
+  essence = 30 + s.level * 6 + clampi(s.nights, 0, 10) * 4;
   for (int i = 0; i < SP_COUNT; i++) spellCd[i] = 0;
-  spellArmed = -1; targetEnemy = -1; familiarT = 0; downT = 0; placing = 0;
+  spellArmed = -1; targetEnemy = -1; familiarT = 0; downT = 0; placing = 0; selDef = -1;
+  nightSpeed = 1; barMode = 1;
   panel = P_NONE; pendingObj = -1; pendingVisitor = -1; actT = 0;
-  enterMap(MAP_GROUNDS, KEEP_DOOR.x, KEEP_DOOR.y + 20);
+  enterMap(MAP_GROUNDS, KEEP_DOOR.x, KEEP_DOOR.y + 24);
   rebuildFlow();
+  planWaves();
+  buildT = 45;
   char b[48];
-  if (bossPending >= 0) snprintf(b, sizeof(b), "Night %d - something big stirs", n);
-  else snprintf(b, sizeof(b), "Night %d falls", n);
+  if (bossPending >= 0) snprintf(b, sizeof(b), "Night %d - something big stirs", s.nights + 1);
+  else snprintf(b, sizeof(b), "Night %d falls", s.nights + 1);
   say(b);
-  toast("Place defences, then tap Start.");
+  toast("Ward the red path: traps on it, towers beside it.");
   plat::sound(SND_NIGHT);
 }
 
-void Game::placeDefence(int tx, int ty) {
-  Map &m = maps[MAP_GROUNDS];
-  int item = placing;
-  int type = -1;
-  for (int d = 0; d < DF_COUNT; d++) if (DEFENCES[d].item == item) type = d;
-  if (type < 0 || !have(item)) { placing = 0; return; }
-  if (!m.free(tx, ty) || (abs(tx - DOOR_TX) <= 1 && abs(ty - DOOR_TY) <= 0)) { toast("Can't place it there."); plat::sound(SND_FAIL); return; }
-  for (int i = 0; i < s.nDefs; i++) if (s.defs[i].tx == tx && s.defs[i].ty == ty) { toast("Something is already there."); return; }
-  if (s.nDefs >= MAX_DEFS) { toast("No room for more defences."); placing = 0; return; }
-  // a barricade must not seal the keep off completely: they'd have nothing to walk to
-  DefState &d = s.defs[s.nDefs];
-  d.type = (uint8_t)type; d.tx = (uint8_t)tx; d.ty = (uint8_t)ty;
-  d.charges = DEFENCES[type].charges; d.hp = (int16_t)DEFENCES[type].hp;
-  s.nDefs++;
-  takeItem(item, 1);
-  defRt[s.nDefs - 1] = DefRt();
-  if (type == DF_BARRICADE) rebuildFlow();
-  plat::sound(SND_PLANT);
-  addFx(FX_RING, tx * TILE + 8, ty * TILE + 12, ui::GOOD);
-  if (!have(item)) placing = 0;
+void Game::startWave() {
+  if (wave >= waves) return;
+  WavePlan &p = plan[wave];
+  wave++;
+  spawnLeft = p.n[0] + p.n[1];
+  p.left[0] = p.n[0]; p.left[1] = p.n[1];
+  spawnT = 0.3f;
+  nightPhase = 1;
+  placing = 0;
+  barMode = 0;
+  char b[32]; snprintf(b, sizeof(b), "Wave %d of %d", wave, waves);
+  say(b);
+  plat::sound(SND_BELL);
+  if (p.boss && bossPending >= 0) {
+    spawnEnemy(bossPending, NIGHT_SPAWN[0].x, NIGHT_SPAWN[0].y);
+    char b2[48]; snprintf(b2, sizeof(b2), "%s comes!", ENEMIES[bossPending].name);
+    say(b2);
+    plat::sound(SND_BOOM);
+    bossPending = -1;
+  }
 }
 
 void Game::spawnEnemy(int def, float x, float y, bool small) {
@@ -111,7 +282,7 @@ void Game::spawnEnemy(int def, float x, float y, bool small) {
     if (e.alive) continue;
     e = Enemy();
     e.alive = true; e.def = (uint8_t)def; e.x = x; e.y = y; e.small = small;
-    float scale = 1.0f + s.nights * 0.06f;
+    float scale = 1.0f + s.nights * 0.07f + wave * 0.03f;
     e.maxHp = e.hp = ENEMIES[def].hp * scale * (small ? 0.35f : 1.0f);
     e.abilT = 3 + rng.f01() * 3;
     s.seen[def >> 3] |= 1 << (def & 7);
@@ -126,29 +297,34 @@ void Game::hurtEnemy(int i, float dmg, bool trap) {
   if (d.ability == EA_ARMOR && trap) dmg *= 0.5f;
   e.hp -= dmg;
   e.flash = 0.12f;
-  char b[8]; snprintf(b, sizeof(b), "%d", (int)(dmg + 0.5f));
-  addFx(FX_TEXT, e.x + rng.range(-4, 4), e.y - SPRITES[d.sprite].h - 2, 0xFFFF, b, 0.6f);
+  if (dmg >= 1.5f) {
+    char b[8]; snprintf(b, sizeof(b), "%d", (int)(dmg + 0.5f));
+    addFx(FX_TEXT, e.x + rng.range(-4, 4), e.y - SPRITES[d.sprite].h - 2, 0xFFFF, b, 0.5f);
+  }
   if (e.hp > 0) return;
-  // gone
   e.alive = false;
   nightKills++; s.kills++;
   plat::sound(SND_HIT);
   addFx(FX_BURST, e.x, e.y - 8, d.boss ? 0xFD20 : 0xC618, nullptr, d.boss ? 1.2f : 0.45f);
   if (targetEnemy == i) targetEnemy = -1;
+  int ess = e.small ? 1 : 1 + d.tier + (d.boss ? 30 : 0);
+  essence += ess;
+  char eb[8]; snprintf(eb, sizeof(eb), "+%d", ess);
+  addFx(FX_TEXT, e.x, e.y - 4, 0xC41F, eb, 0.8f);
   if (d.ability == EA_SPLIT && !e.small) { spawnEnemy(e.def, e.x - 6, e.y, true); spawnEnemy(e.def, e.x + 6, e.y, true); }
   // loot
-  int gold = rng.range(1, 2 + d.tier * 2) + (d.boss ? 60 + d.tier * 40 : 0) + e.carryGold;
-  for (auto &p : pk) if (!p.alive) { p = Pickup(); p.alive = true; p.x = e.x; p.y = e.y; p.gold = (int16_t)gold; p.t = 0; break; }
+  int gold = (e.small ? 0 : rng.range(1, 2 + d.tier * 2)) + (d.boss ? 60 + d.tier * 40 : 0) + e.carryGold;
+  if (gold) for (auto &p : pk) if (!p.alive) { p = Pickup(); p.alive = true; p.x = e.x; p.y = e.y; p.gold = (int16_t)gold; p.t = 0; break; }
   if (d.drop && rng.chance(e.small ? d.dropChance * 0.3f : d.dropChance)) {
     for (auto &p : pk) if (!p.alive) { p = Pickup(); p.alive = true; p.x = e.x + 8; p.y = e.y - 2; p.item = d.drop; p.n = 1; p.t = 0; break; }
   }
   if (d.boss) {
-    s.inv[d.drop] += 1; nightLoot[d.drop]++;
+    s.inv[d.drop] += 1; nightLoot[d.drop]++; learn(d.drop);
     char b2[48]; snprintf(b2, sizeof(b2), "%s is defeated!", d.name);
     say(b2);
     plat::sound(SND_LEVEL);
     addRenown(40 + d.tier * 20);
-  } else addRenown(e.small ? 0 : 1);
+  } else if (!e.small) addRenown(1);
 }
 
 void Game::castSpell(int sp, float wx, float wy) {
@@ -158,11 +334,17 @@ void Game::castSpell(int sp, float wx, float wy) {
   plat::sound(SND_SPELL);
   float pw = 1.0f + s.level * 0.08f;
   switch (sp) {
-    case SP_FIREBALL:
-      shoot(wiz.x, wiz.y - 18, wx, wy, 220, 0, 2, false, -1);
-      // the explosion happens where the ball lands (handled when it reaches its spot)
-      for (auto &p : pr) if (p.alive && p.kind == 2 && p.dmg == 0) { p.dmg = 30 * pw; p.life = sqrtf(dist2(wiz.x, wiz.y - 18, wx, wy)) / 220; }
+    case SP_FIREBALL: {
+      // the ball flies to the spot and bursts there
+      for (auto &p : pr) {
+        if (p.alive) continue;
+        float dx = wx - wiz.x, dy = wy - (wiz.y - 18), d = sqrtf(dx * dx + dy * dy) + 0.01f;
+        p.alive = true; p.x = wiz.x; p.y = wiz.y - 18; p.vx = dx / d * 220; p.vy = dy / d * 220;
+        p.dmg = 30 * pw; p.life = d / 220; p.kind = 2; p.hostile = false; p.target = -1;
+        break;
+      }
       break;
+    }
     case SP_FROST:
       addFx(FX_RING, wiz.x, wiz.y - 8, 0x9F7F, nullptr, 0.6f);
       for (int i = 0; i < 64; i++) if (en[i].alive && dist2(en[i].x, en[i].y, wiz.x, wiz.y) < 70 * 70) {
@@ -189,8 +371,12 @@ void Game::castSpell(int sp, float wx, float wy) {
   }
 }
 
-static float defX(const DefState &d) { return d.tx * TILE + 8.0f; }
-static float defY(const DefState &d) { return d.ty * TILE + 14.0f; }
+static void woundWizard(Game &g, float dmg) {
+  if (g.downT > 0) return;
+  g.wizHp -= dmg;
+  plat::sound(SND_HURT);
+  if (g.wizHp <= 0) { g.wizHp = 0; g.downT = 6; g.wiz.moving = false; g.say("The wizard is down!"); }
+}
 
 // ------------------------------------------------------------------ the night's frame
 void Game::updateNight(float dt) {
@@ -198,10 +384,11 @@ void Game::updateNight(float dt) {
   // the wizard
   if (downT > 0) {
     downT -= dt;
-    if (downT <= 0) { wizHp = wizMax * 0.6f; wiz.x = KEEP_DOOR.x; wiz.y = KEEP_DOOR.y + 18; toast("Back on your feet."); }
+    if (downT <= 0) { wizHp = wizMax * 0.6f; wiz.x = KEEP_DOOR.x; wiz.y = KEEP_DOOR.y + 20; wiz.moving = false; toast("Back on your feet."); }
   } else {
     wiz.step(dt);
-    if (wiz.moving) { /* walking */ }
+    int wtx = (int)wiz.x / TILE, wty = (int)wiz.y / TILE;
+    if (!wiz.moving && !m.free(wtx, wty) && nearestFree(m, wtx, wty)) { wiz.x = wtx * TILE + TILE / 2; wiz.y = wty * TILE + TILE / 2; }
   }
   float tx = clampf(wiz.x - SCR_W / 2, 0, (float)m.w * TILE - SCR_W);
   float ty = clampf(wiz.y - SCR_H / 2 - 8, -18, (float)m.h * TILE - SCR_H + 24);
@@ -212,81 +399,60 @@ void Game::updateNight(float dt) {
   for (int i = 0; i < SP_COUNT; i++) if (spellCd[i] > 0) spellCd[i] -= dt;
   for (auto &f : fx) if (f.alive) { f.t += dt; if (f.t >= f.life) f.alive = false; }
 
-  if (nightPhase == 0) {
-    prepT -= dt;
-    if (prepT <= 0) { nightPhase = 1; waveT = 0; placing = 0; }
-    return;
-  }
   if (nightPhase == 2) return;
+  if (nightPhase == 0) {
+    buildT -= dt;
+    if (buildT <= 0) startWave();
+    // the wizard can still pick up what's lying about between waves
+  }
 
-  // ---- waves ----
-  if (spawnLeft <= 0) {
-    bool any = false;
-    for (auto &e : en) if (e.alive) { any = true; break; }
-    waveT -= dt;
-    if (!any && waveT > 4) waveT = 4;
-    if (!any && wave >= waves) {
-      nightPhase = 2;
-      endNight();
-      return;
-    }
-    if (waveT <= 0) {
-      if (wave < waves) {
-        wave++;
-        spawnLeft = 3 + s.nights + wave + s.level / 2;
-        if (spawnLeft > 18) spawnLeft = 18;
-        spawnT = 0.5f;
-        waveT = 40;
-        char b[32]; snprintf(b, sizeof(b), "Wave %d of %d", wave, waves);
-        say(b);
-        plat::sound(SND_BELL);
-        if (wave == waves && bossPending >= 0) {
-          spawnEnemy(bossPending, NIGHT_SPAWN[0].x, NIGHT_SPAWN[0].y + 8);
-          char b2[48]; snprintf(b2, sizeof(b2), "%s comes!", ENEMIES[bossPending].name);
-          say(b2);
-          plat::sound(SND_BOOM);
-          bossPending = -1;
-        }
+  // ---- spawning ----
+  if (nightPhase == 1) {
+    if (spawnLeft > 0) {
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        WavePlan &p = plan[wave - 1];
+        int kind = (p.left[0] && (!p.left[1] || (spawnLeft & 1))) ? 0 : 1;
+        p.left[kind]--;
+        int lane = p.lane[kind];
+        spawnEnemy(p.type[kind], NIGHT_SPAWN[lane].x + rng.range(-6, 6), NIGHT_SPAWN[lane].y + rng.range(-5, 5));
+        spawnLeft--;
+        spawnT = clampf(1.3f - s.nights * 0.05f, 0.55f, 1.3f) + rng.f01() * 0.4f;
       }
-    }
-  } else {
-    spawnT -= dt;
-    if (spawnT <= 0) {
-      spawnT = clampf(1.6f - s.nights * 0.08f, 0.5f, 1.6f) + rng.f01() * 0.5f;
-      spawnLeft--;
-      int maxT = enemyTier();
-      int pick = -1;
-      for (int tries = 0; tries < 50 && pick < 0; tries++) {
-        int e = rng.range(0, ENEMY_COUNT - 1);
-        if (ENEMIES[e].boss) continue;
-        int t = ENEMIES[e].tier;
-        if (t > maxT) continue;
-        if (t < maxT - 2 && tries < 30) continue;
-        pick = e;
+    } else {
+      bool any = false;
+      for (auto &e : en) if (e.alive) { any = true; break; }
+      if (!any) {
+        int bonus = 8 + wave * 2;
+        essence += bonus;
+        if (wave >= waves) { nightPhase = 2; endNight(); return; }
+        char b[40]; snprintf(b, sizeof(b), "Wave cleared! +%d essence", bonus);
+        toast(b);
+        plat::sound(SND_COIN);
+        nightPhase = 0; buildT = 20; barMode = 1;
       }
-      if (pick < 0) pick = 1;
-      int sp = (s.nights >= 1 && rng.chance(0.35f)) ? 1 : 0;
-      if (s.nights >= 4 && rng.chance(0.2f)) sp = 2;
-      spawnEnemy(pick, NIGHT_SPAWN[sp].x + rng.range(-8, 8), NIGHT_SPAWN[sp].y + rng.range(-6, 6));
     }
   }
 
   // ---- creatures ----
   float doorX = KEEP_DOOR.x, doorY = KEEP_DOOR.y + 10;
   bool lanterns = s.research[RS_LANTERNS];
+  int engagedN = 0;
+  for (int i = 0; i < 64; i++) if (en[i].alive && en[i].engaged) engagedN++;
   for (int i = 0; i < 64; i++) {
     Enemy &e = en[i];
     if (!e.alive) continue;
     const EnemyDef &d = ENEMIES[e.def];
     if (e.flash > 0) e.flash -= dt;
+    if (e.poisonT > 0) { e.poisonT -= dt; hurtEnemy(i, e.poisonDps * dt, true); if (!e.alive) continue; }
     if (e.frozenT > 0) { e.frozenT -= dt; continue; }
-    if (e.poisonT > 0) { e.poisonT -= dt; hurtEnemy(i, 4 * dt, true); if (!e.alive) continue; }
     if (d.ability == EA_REGEN) e.hp = fminf(e.maxHp, e.hp + dt * (d.boss ? 6 : 2));
     float spd = d.speed * (e.small ? 1.2f : 1.0f);
     if (e.slowT > 0) { e.slowT -= dt; spd *= e.slowK; }
     if (lanterns && dist2(e.x, e.y, doorX, doorY) < 110 * 110) spd *= 0.8f;
     e.atkT -= dt;
     e.abilT -= dt;
+    e.rangedT -= dt;
     // abilities on a timer
     if (e.abilT <= 0) {
       e.abilT = 4 + rng.f01() * 2;
@@ -294,82 +460,108 @@ void Game::updateNight(float dt) {
         for (auto &o : en) if (o.alive && dist2(o.x, o.y, e.x, e.y) < 60 * 60) o.hp = fminf(o.maxHp, o.hp + 10);
         addFx(FX_RING, e.x, e.y - 8, 0x87F0, nullptr, 0.5f);
       } else if (d.ability == EA_SUMMON) {
-        spawnEnemy(7, e.x - 10, e.y); spawnEnemy(7, e.x + 10, e.y);
+        int bat = -1;
+        for (int q = 0; q < ENEMY_COUNT; q++) if (ENEMIES[q].sprite == SPR_CH_BAT_IMP) bat = q;
+        if (bat >= 0) { spawnEnemy(bat, e.x - 10, e.y, true); spawnEnemy(bat, e.x + 10, e.y, true); }
       } else if (d.ability == EA_REGEN && d.boss) {
-        spawnEnemy(10, e.x + rng.range(-20, 20), e.y + 10, true);
+        spawnEnemy(10, e.x + rng.range(-20, 20), e.y + 10, true);   // the colossus sheds brambles
       } else if (d.ability == EA_BEAM) {
-        // the watcher's gaze: a line toward the wizard that burns what it crosses
-        addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, wiz.x, wiz.y - 10);
-        if (downT <= 0 && dist2(e.x, e.y, wiz.x, wiz.y) < 200 * 200) { wizHp -= 12; plat::sound(SND_HURT); }
-        for (int k2 = 0; k2 < s.nDefs; k2++) if (dist2(defX(s.defs[k2]), defY(s.defs[k2]), wiz.x, wiz.y) < 40 * 40) s.defs[k2].hp -= 30;
+        // the watcher's gaze: it blinds the nearest defence and scorches the wizard
+        int best = -1; float bd = 120 * 120;
+        for (int q = 0; q < s.nDefs; q++) { float dd2 = dist2(defX(s.defs[q]), defY(s.defs[q]), e.x, e.y); if (dd2 < bd) { bd = dd2; best = q; } }
+        if (best >= 0) { defRt[best].frozenT = 5; addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, defX(s.defs[best]), defY(s.defs[best]) - 10); }
+        if (dist2(e.x, e.y, wiz.x, wiz.y) < 160 * 160) { addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, wiz.x, wiz.y - 10); woundWizard(*this, 10); }
       } else if (d.ability == EA_FREEZE) {
-        for (int k2 = 0; k2 < s.nDefs; k2++) if (dist2(defX(s.defs[k2]), defY(s.defs[k2]), e.x, e.y) < 60 * 60) defRt[k2].frozenT = 4;
+        for (int q = 0; q < s.nDefs; q++) if (dist2(defX(s.defs[q]), defY(s.defs[q]), e.x, e.y) < 60 * 60) defRt[q].frozenT = 4;
         addFx(FX_RING, e.x, e.y - 8, 0xBFFF, nullptr, 0.6f);
       }
     }
-    // near the wizard: fight
+    // ranged creatures pelt the wizard as they pass
+    if (d.ability == EA_RANGED && downT <= 0 && e.rangedT <= 0 && dist2(e.x, e.y, wiz.x, wiz.y) < 80 * 80) {
+      shoot(e.x, e.y - 12, wiz.x, wiz.y - 10, 110, d.dmg, 1, true);
+      e.rangedT = 1.5f;
+    }
+    // the wizard blocks up to three at a time; they stop to fight him
     float dw2 = dist2(e.x, e.y, wiz.x, wiz.y);
-    float dd2 = dist2(e.x, e.y, doorX, doorY);
-    bool ranged = d.ability == EA_RANGED;
-    if (downT <= 0 && dw2 < (ranged ? 80 * 80 : 14 * 14) && d.ability != EA_THIEF) {
+    bool melee = d.ability != EA_RANGED && d.ability != EA_THIEF && d.ability != EA_FLY && !e.fleeing;
+    if (e.engaged && (downT > 0 || dw2 > 22 * 22)) e.engaged = false;
+    if (!e.engaged && melee && downT <= 0 && dw2 < 14 * 14 && engagedN < 3) { e.engaged = true; engagedN++; }
+    if (e.engaged) {
       if (e.atkT <= 0) {
         e.atkT = 1.1f;
-        if (ranged) shoot(e.x, e.y - 12, wiz.x, wiz.y - 10, 110, d.dmg, 1, true);
-        else if (d.ability == EA_EXPLODE) { wizHp -= d.dmg; e.hp = 0; hurtEnemy(i, 1, false); addFx(FX_BURST, e.x, e.y, 0xFD20, nullptr, 0.6f); plat::sound(SND_BOOM); }
-        else { wizHp -= d.dmg * 0.6f; plat::sound(SND_HURT); }
-        if (wizHp <= 0) { wizHp = 0; downT = 6; wiz.moving = false; say("The wizard is down!"); }
+        if (d.ability == EA_EXPLODE) { woundWizard(*this, d.dmg); addFx(FX_BURST, e.x, e.y, 0xFD20, nullptr, 0.6f); plat::sound(SND_BOOM); e.hp = 0.5f; hurtEnemy(i, 1, false); }
+        else woundWizard(*this, d.dmg * 0.6f);
       }
-      if (!ranged) continue;
+      continue;
     }
-    // at the door: attack the keep
-    if (dd2 < (ranged ? 70 * 70 : 16 * 16)) {
-      if (d.ability == EA_THIEF && !e.fleeing) {
+    // reaching the door: they get in (and the keep pays for it)
+    if (dist2(e.x, e.y, doorX, doorY) < 14 * 14 && !e.fleeing) {
+      if (d.ability == EA_THIEF) {
         int st = clampi((int)s.gold / 10, 0, 25);
-        addGold(-st); e.carryGold = st; nightStolen += st; e.fleeing = true;
-        char b[40]; snprintf(b, sizeof(b), "A goblin stole %d gold!", st);
+        addGold(-st); e.carryGold += st; nightStolen += st; e.fleeing = true;
+        char b[40]; snprintf(b, sizeof(b), "A thief took %d gold! Catch it!", st);
         toast(b); plat::sound(SND_FAIL);
-      } else if (e.atkT <= 0) {
-        e.atkT = 1.2f;
-        if (ranged) shoot(e.x, e.y - 12, doorX, doorY - 8, 110, d.dmg, 1, true, -2);
-        else if (d.ability == EA_EXPLODE) { keepHp -= d.dmg * 2; e.hp = 0; hurtEnemy(i, 1, false); plat::sound(SND_BOOM); }
-        else { keepHp -= d.dmg * 0.7f; addFx(FX_SPARK, doorX, doorY - 10, 0xF800, nullptr, 0.3f); plat::sound(SND_HIT); }
+      } else {
+        float leak = d.boss ? 50 : (d.dmg * 2 + d.tier * 3 + 2) * (e.small ? 0.4f : 1.0f);
+        keepHp -= leak;
+        addFx(FX_BURST, doorX, doorY - 12, 0xF800, nullptr, 0.5f);
+        char b[8]; snprintf(b, sizeof(b), "-%d", (int)leak);
+        addFx(FX_TEXT, doorX, doorY - 30, ui::BAD, b, 0.9f);
+        plat::sound(SND_HIT);
+        e.alive = false;
+        continue;
       }
-      if (!e.fleeing) continue;
     }
-    // movement
+    // moving
     float mx = 0, my = 0;
+    e.smashing = false;
     if (e.fleeing) {
-      mx = NIGHT_SPAWN[1].x - e.x; my = NIGHT_SPAWN[1].y - e.y;
+      // off down the road with the gold
+      float ex = e.x < 320 ? NIGHT_SPAWN[1].x : NIGHT_SPAWN[2].x;
+      if (fabsf(e.y - 352) > 6 && fabsf(e.x - 320) < 20) { mx = 0; my = 352 - e.y; }
+      else { mx = ex - e.x; my = 352 - e.y; }
       if (mx * mx + my * my < 100) { e.alive = false; continue; }   // got away with it
-    } else if (d.ability == EA_FLY || (d.boss && d.ability == EA_FLY)) {
+    } else if (d.ability == EA_FLY) {
       mx = doorX - e.x; my = doorY - e.y;
     } else {
       int tx2 = clampi((int)e.x / TILE, 0, m.w - 1), ty2 = clampi((int)(e.y - 2) / TILE, 0, m.h - 1);
       const uint16_t *f = d.ability == EA_GHOST ? flowGhost : flow;
-      int best = ty2 * m.w + tx2;
-      uint16_t bv = f[best];
+      int here = ty2 * m.w + tx2, best = here;
+      uint16_t bv = f[here];
       static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
       for (int q = 0; q < 4; q++) {
         int nx = tx2 + DX[q], ny = ty2 + DY[q];
         if (!m.inside(nx, ny)) continue;
         if (f[ny * m.w + nx] < bv) { bv = f[ny * m.w + nx]; best = ny * m.w + nx; }
       }
-      if (bv == 0xFFFF) { mx = doorX - e.x; my = doorY - e.y; }   // lost: just head for the door
+      if (bv == 0xFFFF) { mx = doorX - e.x; my = doorY - e.y; }   // somewhere odd: straight for the door
       else {
         float gx = (best % m.w) * TILE + 8, gy = (best / m.w) * TILE + 12;
         // a barricade in the way: smash it
         if (d.ability != EA_GHOST && barricadeCost[best]) {
-          for (int k2 = 0; k2 < s.nDefs; k2++) {
-            DefState &df = s.defs[k2];
-            if (df.type == DF_BARRICADE && df.hp > 0 && df.ty * m.w + df.tx == best && dist2(e.x, e.y, gx, gy) < 22 * 22) {
-              if (e.atkT <= 0) { e.atkT = 1.0f; df.hp -= d.dmg; defRt[k2].flash = 0.15f; plat::sound(SND_HIT);
-                if (df.hp <= 0) { rebuildFlow(); addFx(FX_BURST, gx, gy, 0x8410); } }
-              gx = e.x; gy = e.y;
+          for (int q = 0; q < s.nDefs; q++) {
+            DefState &df = s.defs[q];
+            if (df.type == DF_BARRICADE && df.hp > 0 && df.ty * m.w + df.tx == best && dist2(e.x, e.y, gx, gy) < 20 * 20) {
+              e.smashing = true;
+              if (e.atkT <= 0) {
+                e.atkT = 1.0f; df.hp -= d.dmg; defRt[q].flash = 0.15f; plat::sound(SND_HIT);
+                if (d.ability == EA_EXPLODE) { df.hp -= 40; e.hp = 0.5f; hurtEnemy(i, 1, false); }
+                if (df.hp <= 0) { df.hp = 0; rebuildFlow(); addFx(FX_BURST, gx, gy, 0x8410); toast("A palisade gave way!"); }
+              }
             }
           }
         }
-        mx = gx - e.x; my = gy - e.y;
+        if (!e.smashing) { mx = gx - e.x; my = gy - e.y; }
         if (bv <= 1) { mx = doorX - e.x; my = doorY - e.y; }
+      }
+      // wedged? (not getting closer for a while): nudge them on
+      if (!e.smashing) {
+        if (f[here] < e.lastFlow) { e.lastFlow = f[here]; e.stuckT = 0; }
+        else if ((e.stuckT += dt) > 4.0f) {
+          e.stuckT = 0;
+          if (best != here) { e.x = (best % m.w) * TILE + 8; e.y = (best / m.w) * TILE + 12; }
+          else { int fx2 = tx2, fy2 = ty2; if (nearestFree(m, fx2, fy2)) { e.x = fx2 * TILE + 8; e.y = fy2 * TILE + 12; } }
+        }
       }
     }
     float ml = sqrtf(mx * mx + my * my);
@@ -377,110 +569,112 @@ void Game::updateNight(float dt) {
       e.x += mx / ml * spd * dt; e.y += my / ml * spd * dt;
       if (fabsf(mx) > 1) e.flip = mx < 0;
     }
-    // burning feet and sabotage
+    // burning feet and sabotage put traps out of action for a while
     if (d.ability == EA_BURN || d.ability == EA_SABOTEUR) {
-      for (int k2 = 0; k2 < s.nDefs; k2++) {
-        DefState &df = s.defs[k2];
-        if (df.charges && dist2(defX(df), defY(df), e.x, e.y) < 10 * 10 && (df.type == DF_SNARE || df.type == DF_FIRERUNE || df.type == DF_SPOREMINE)) {
-          df.charges = 0;
-          addFx(FX_TEXT, defX(df), defY(df) - 16, ui::BAD, d.ability == EA_BURN ? "burnt" : "disarmed");
+      for (int q = 0; q < s.nDefs; q++) {
+        DefState &df = s.defs[q];
+        if (DEFENCES[df.type].kind == DK_TRAP && defRt[q].frozenT <= 0 && dist2(defX(df), defY(df), e.x, e.y) < 12 * 12) {
+          defRt[q].frozenT = 6;
+          addFx(FX_TEXT, defX(df), defY(df) - 16, ui::BAD, d.ability == EA_BURN ? "burnt" : "jammed");
         }
       }
     }
   }
 
   // ---- defences ----
-  for (int k2 = 0; k2 < s.nDefs; k2++) {
-    DefState &df = s.defs[k2];
-    DefRt &rt = defRt[k2];
+  for (int q = 0; q < s.nDefs; q++) {
+    DefState &df = s.defs[q];
+    DefRt &rt = defRt[q];
+    const DefenceDef &dd = DEFENCES[df.type];
     if (rt.flash > 0) rt.flash -= dt;
+    if (rt.fireT > 0) rt.fireT -= dt;
     if (rt.frozenT > 0) { rt.frozenT -= dt; continue; }
     rt.cool -= dt;
-    float x = defX(df), y = defY(df);
+    if (nightPhase != 1) continue;
+    float x = defX(df), y = defY(df), mul = lvlMul(df), range = defRange(df);
+    float rate = dd.rate * (1.0f - 0.15f * (df.level - 1));
     switch (df.type) {
       case DF_SNARE:
-        if (!df.charges || rt.cool > 0) break;
+        if (rt.cool > 0) break;
         for (int i = 0; i < 64; i++) if (en[i].alive && ENEMIES[en[i].def].ability != EA_FLY && ENEMIES[en[i].def].ability != EA_GHOST &&
-                                         dist2(en[i].x, en[i].y, x, y) < 12 * 12) {
-          en[i].slowT = 1.5f; en[i].slowK = 0.35f; hurtEnemy(i, 4, true); df.charges--; rt.cool = 0.5f; break;
+                                         dist2(en[i].x, en[i].y, x, y) < 20 * 20) {
+          en[i].slowT = 1.0f + 0.3f * df.level; en[i].slowK = 0.12f; hurtEnemy(i, dd.dmg * mul, true); rt.cool = rate; rt.fireT = 0.3f; break;
         }
         break;
       case DF_FIRERUNE:
-        if (!df.charges || rt.cool > 0) break;
-        for (int i = 0; i < 64; i++) if (en[i].alive && ENEMIES[en[i].def].ability != EA_FLY && dist2(en[i].x, en[i].y, x, y) < 12 * 12) {
+        if (rt.cool > 0) break;
+        for (int i = 0; i < 64; i++) if (en[i].alive && ENEMIES[en[i].def].ability != EA_FLY && dist2(en[i].x, en[i].y, x, y) < 20 * 20) {
           addFx(FX_BURST, x, y - 6, 0xFC00, nullptr, 0.5f);
           plat::sound(SND_BOOM);
-          for (int j = 0; j < 64; j++) if (en[j].alive && dist2(en[j].x, en[j].y, x, y) < 30 * 30) hurtEnemy(j, 24, true);
-          df.charges--; rt.cool = 1.2f; break;
+          for (int j = 0; j < 64; j++) if (en[j].alive && dist2(en[j].x, en[j].y, x, y) < range * range) hurtEnemy(j, dd.dmg * mul, true);
+          rt.cool = rate; rt.fireT = 0.4f; break;
         }
         break;
-      case DF_WARD:
-        if (df.hp <= 0 || rt.cool > 0) break;
-        {
-          int t = nearestEnemy(x, y - 16, 90);
-          if (t >= 0) { shoot(x, y - 26, en[t].x, en[t].y - 10, 180, 7 + s.level * 0.6f, 0, false, t); rt.cool = 1.0f; }
+      case DF_WARD: {
+        if (rt.cool > 0) break;
+        // aim at whoever is closest to the door (the classic "first" target)
+        int t = -1; uint16_t tf = 0xFFFF;
+        for (int i = 0; i < 64; i++) {
+          if (!en[i].alive || dist2(en[i].x, en[i].y - 8, x, y - 16) > range * range) continue;
+          int ex = clampi((int)en[i].x / TILE, 0, m.w - 1), ey = clampi((int)en[i].y / TILE, 0, m.h - 1);
+          uint16_t fv = flow[ey * m.w + ex];
+          if (t < 0 || fv < tf) { t = i; tf = fv; }
         }
+        if (t >= 0) { shoot(x, y - 24, en[t].x, en[t].y - 10, 190, dd.dmg * mul, 0, false, t); rt.cool = rate; rt.fireT = 0.15f; rt.target = (int16_t)t; }
         break;
+      }
       case DF_FROST:
-        if (df.hp <= 0) break;
-        for (int i = 0; i < 64; i++) if (en[i].alive && dist2(en[i].x, en[i].y, x, y) < 44 * 44) { en[i].slowT = 0.3f; en[i].slowK = 0.5f; }
-        break;
-      case DF_SPOREMINE:
-        if (!df.charges) break;
-        for (int i = 0; i < 64; i++) if (en[i].alive && ENEMIES[en[i].def].ability != EA_FLY && dist2(en[i].x, en[i].y, x, y) < 14 * 14) {
-          addFx(FX_CLOUD, x, y - 8, 0xA81F, nullptr, 1.5f);
-          for (int j = 0; j < 64; j++) if (en[j].alive && dist2(en[j].x, en[j].y, x, y) < 40 * 40) en[j].poisonT = 5;
-          df.charges = 0; break;
+        if (rt.cool > 0) break;
+        rt.cool = rate;
+        for (int i = 0; i < 64; i++) if (en[i].alive && dist2(en[i].x, en[i].y, x, y) < range * range) {
+          en[i].slowT = 0.7f; en[i].slowK = df.level >= 3 ? 0.35f : 0.5f; hurtEnemy(i, dd.dmg * mul * rate, true);
         }
         break;
+      case DF_SPOREMINE: {
+        if (rt.cool > 0) break;
+        int t = nearestEnemy(x, y - 8, range);
+        if (t < 0) break;
+        addFx(FX_CLOUD, en[t].x, en[t].y - 8, 0xA81F, nullptr, 1.2f);
+        for (int i = 0; i < 64; i++) if (en[i].alive && dist2(en[i].x, en[i].y, en[t].x, en[t].y) < 30 * 30) { en[i].poisonT = 4; en[i].poisonDps = dd.dmg * mul; }
+        rt.cool = rate; rt.fireT = 0.4f;
+        break;
+      }
       default: break;
     }
   }
-  // used-up and broken defences go away
-  int w2 = 0;
-  bool flowDirty = false;
-  for (int k2 = 0; k2 < s.nDefs; k2++) {
-    DefState &df = s.defs[k2];
-    bool gone = DEFENCES[df.type].charges ? df.charges == 0 : df.hp <= 0;
-    if (gone) { if (df.type == DF_BARRICADE) flowDirty = true; continue; }
-    defRt[w2] = defRt[k2];
-    s.defs[w2++] = df;
-  }
-  s.nDefs = (uint8_t)w2;
-  if (flowDirty) rebuildFlow();
 
-  // ---- the keep's own door lamp spits sparks at anything close ----
+  // ---- the keep's door lamp spits a spark at anything close ----
   {
     static float keepT = 0;
     keepT -= dt;
     if (keepT <= 0) {
-      int t = nearestEnemy(doorX, doorY - 20, 70);
+      int t = nearestEnemy(doorX, doorY - 20, 60);
       if (t >= 0) { shoot(doorX, doorY - 30, en[t].x, en[t].y - 10, 170, 4 + s.level * 0.5f, 0, false, t); keepT = 1.4f; }
       else keepT = 0.3f;
     }
   }
-  // ---- the wizard fights back ----
+  // ---- the wizard fights ----
   if (downT <= 0) {
     boltT -= dt;
     if (boltT <= 0) {
       int t = (targetEnemy >= 0 && en[targetEnemy].alive && dist2(en[targetEnemy].x, en[targetEnemy].y, wiz.x, wiz.y) < 130 * 130) ? targetEnemy : nearestEnemy(wiz.x, wiz.y, 110);
       if (t >= 0) {
-        shoot(wiz.x + (wiz.flip ? -6 : 6), wiz.y - 22, en[t].x, en[t].y - 10, 200, 7 + s.level * 1.2f + (s.research[RS_BOLT] ? 5 : 0), 0, false, t);
-        boltT = 0.55f;
-        wiz.flip = en[t].x < wiz.x;
+        shoot(wiz.x + (wiz.flip ? -6 : 6), wiz.y - 22, en[t].x, en[t].y - 10, 200, 5 + s.level * 0.8f + (s.research[RS_BOLT] ? 5 : 0), 0, false, t);
+        boltT = 0.7f;
+        if (!wiz.moving) wiz.flip = en[t].x < wiz.x;
         plat::sound(SND_ZAP);
       } else boltT = 0.2f;
     }
-    // loot
+    // loot comes to you
     for (auto &p : pk) {
       if (!p.alive) continue;
       p.t += dt;
       float d2 = dist2(p.x, p.y, wiz.x, wiz.y);
-      if (d2 < 40 * 40 && p.t > 0.4f) { float d = sqrtf(d2) + 0.1f; p.x += (wiz.x - p.x) / d * 140 * dt; p.y += (wiz.y - p.y) / d * 140 * dt; }
+      if (d2 < 48 * 48 && p.t > 0.4f) { float d = sqrtf(d2) + 0.1f; p.x += (wiz.x - p.x) / d * 150 * dt; p.y += (wiz.y - p.y) / d * 150 * dt; }
       if (d2 < 10 * 10) {
         p.alive = false;
         if (p.gold) { addGold(p.gold); nightGold += p.gold; plat::sound(SND_COIN); }
-        if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; plat::sound(SND_PICK); }
+        if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; learn(p.item); plat::sound(SND_PICK); }
       }
     }
   }
@@ -497,14 +691,15 @@ void Game::updateNight(float dt) {
   // ---- shots ----
   for (auto &p : pr) {
     if (!p.alive) continue;
+    // friendly bolts home in a little on their target
+    if (!p.hostile && p.kind == 0 && p.target >= 0 && en[p.target].alive) {
+      float dx = en[p.target].x - p.x, dy = en[p.target].y - 10 - p.y, d = sqrtf(dx * dx + dy * dy) + 0.01f;
+      float sp = sqrtf(p.vx * p.vx + p.vy * p.vy);
+      p.vx = p.vx * 0.8f + dx / d * sp * 0.2f; p.vy = p.vy * 0.8f + dy / d * sp * 0.2f;
+    }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.hostile) {
-      if (p.target == -2 && dist2(p.x, p.y, doorX, doorY - 8) < 12 * 12) { keepHp -= p.dmg; p.alive = false; continue; }
-      if (downT <= 0 && dist2(p.x, p.y, wiz.x, wiz.y - 10) < 10 * 10) {
-        wizHp -= p.dmg; p.alive = false; plat::sound(SND_HURT);
-        if (wizHp <= 0) { wizHp = 0; downT = 6; wiz.moving = false; say("The wizard is down!"); }
-        continue;
-      }
+      if (downT <= 0 && dist2(p.x, p.y, wiz.x, wiz.y - 10) < 10 * 10) { woundWizard(*this, p.dmg); p.alive = false; continue; }
     } else if (p.kind == 2) {
       if (p.life <= 0) {
         addFx(FX_BURST, p.x, p.y, 0xFC00, nullptr, 0.6f);
@@ -518,7 +713,7 @@ void Game::updateNight(float dt) {
         if (dist2(p.x, p.y, en[i].x, en[i].y - 10) < 11 * 11) { hurtEnemy(i, p.dmg, false); p.alive = false; break; }
       }
     }
-    if (p.life <= 0) p.alive = false;
+    if (p.life <= 0 || p.x < -40 || p.y < -40 || p.x > m.w * TILE + 40 || p.y > m.h * TILE + 40) p.alive = false;
   }
 
   if (keepHp <= 0 && !breached) {
@@ -531,19 +726,23 @@ void Game::updateNight(float dt) {
     plat::sound(SND_BOOM);
     for (auto &e : en) e.alive = false;
     spawnLeft = 0; wave = waves; bossPending = -1;
+    nightPhase = 2;
+    endNight();
   }
 }
 
 void Game::endNight() {
-  // whatever's lying about gets swept up at dawn
   for (auto &p : pk) if (p.alive) {
     p.alive = false;
     if (p.gold) { addGold(p.gold); nightGold += p.gold; }
-    if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; }
+    if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; learn(p.item); }
   }
+  // barricades are mended by morning
+  for (int q = 0; q < s.nDefs; q++) if (s.defs[q].type == DF_BARRICADE) s.defs[q].hp = (int16_t)(DEFENCES[DF_BARRICADE].hp * s.defs[q].level);
   s.nights++;
   if (!breached) addRenown(8 + s.nights * 2);
   if (s.brewItem) { s.brewDay = s.day; s.brewMin = 0; }   // brews finish overnight
+  placing = 0; spellArmed = -1; selDef = -1;
   panel = P_SUMMARY;
   plat::sound(breached ? SND_FAIL : SND_DAWN);
 }

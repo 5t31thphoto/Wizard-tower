@@ -15,7 +15,8 @@ enum ItemId : uint8_t {
   // seeds
   IT_SEED_SAGE, IT_SEED_PUMPKIN, IT_SEED_MOON, IT_SEED_NIGHT, IT_SEED_GLOW, IT_SEED_FIRE,
   // brews
-  IT_HEAL, IT_MANA, IT_SLEEP, IT_LUCK, IT_FIRETONIC, IT_LOVE, IT_GHOSTBREW, IT_ELIXIR, IT_PIE, IT_SLUDGE,
+  IT_HEAL, IT_MANA, IT_SLEEP, IT_LUCK, IT_FIRETONIC, IT_LOVE, IT_GHOSTBREW, IT_ELIXIR, IT_LANTERN, IT_SLUDGE,
+  IT_THERIAC, IT_WEAPONSALVE, IT_WITCHBOTTLE, IT_AQUAVITAE, IT_MOLY, IT_CORPSECANDLE,
   // charms that become defences
   IT_SNARE, IT_FIRERUNE, IT_WARD, IT_FROSTSHARD, IT_BARRICADE, IT_SPOREMINE, IT_STARFALL,
   // keepsakes
@@ -25,6 +26,7 @@ enum ItemId : uint8_t {
 enum ItemCat : uint8_t { CAT_MAT = 0, CAT_DROP, CAT_SEED, CAT_BREW, CAT_CHARM, CAT_KEEP };
 struct ItemDef { const char *name; uint16_t sprite; uint8_t cat; uint16_t value; const char *desc; };
 extern const ItemDef ITEMS[IT_COUNT];
+extern const char *const ITEM_NOTES[IT_COUNT];   // the grimoire: longer notes, in plain words
 
 // ---------------- recipes (cauldron) ----------------
 struct Recipe { uint8_t out, outN; uint8_t in[3]; uint8_t inN[3]; uint8_t minLevel; uint16_t minutes; };
@@ -79,7 +81,18 @@ extern const EnemyDef ENEMIES[];
 extern const int ENEMY_COUNT;
 
 enum DefenceId : uint8_t { DF_SNARE = 0, DF_FIRERUNE, DF_WARD, DF_FROST, DF_BARRICADE, DF_SPOREMINE, DF_COUNT };
-struct DefenceDef { const char *name; uint8_t item; uint16_t sprite; uint16_t hp; uint8_t charges; const char *desc; };
+// night defences. Towers stand beside the creatures' route and fire; traps lie on the route;
+// barricades block it (creatures go round if they can, smash through if they can't).
+enum DefKind : uint8_t { DK_TOWER = 0, DK_TRAP, DK_BLOCK };
+struct DefenceDef {
+  const char *name; uint8_t item; uint16_t sprite; uint8_t kind;
+  uint16_t cost;            // essence to build without a charm (a charm from the bag builds it free)
+  uint16_t hp;              // barricades only
+  float range, dmg, rate;   // reach in px, damage per hit, seconds between hits
+  uint8_t minLevel;         // renown level that unlocks it
+  const char *desc;
+};
+#define DEF_MAX_LEVEL 3
 extern const DefenceDef DEFENCES[DF_COUNT];
 
 enum SpellId : uint8_t { SP_FIREBALL = 0, SP_FROST, SP_LIGHTNING, SP_FAMILIAR, SP_COUNT };
