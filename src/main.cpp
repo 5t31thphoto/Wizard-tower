@@ -62,7 +62,7 @@ void setup() {
   auto cfg = M5.config();
   cfg.clear_display = true;
   M5.begin(cfg);
-  M5.Display.setRotation(1);
+  M5.Display.setRotation(0);
   M5.Display.setBrightness(170);
   M5.Speaker.setVolume(90);
   frame = (uint16_t *)heap_caps_malloc(SCR_W * SCR_H * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
