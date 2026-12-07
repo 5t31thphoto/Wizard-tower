@@ -80,7 +80,7 @@ customer (or the counter) to serve them.
   they walk off) or refuse. Others come in asking for something specific, and some bring quests.
 - **The cauldron.** Brew any recipe you know; it bubbles away on the clock and you collect it later.
   The Experiment tab lets you throw two or three ingredients in and see what happens. A right
-  combination teaches you its recipe; a wrong one makes sludge (which a goblin might buy).
+  combination teaches you its recipe; a wrong one makes sludge (which a goblin might buy). 
 - **The bookcase.** Research: more plots and shelves, stone walls, a twin cauldron, spells, sharper
   bolts, deeper mana, lanterns, and the paths into the deep wood and the crystal hollow.
 - **The garden.** Plant seeds in a plot, water it each day (or let the rain do it, or tap the well
