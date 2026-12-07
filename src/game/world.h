@@ -1,0 +1,72 @@
+#pragma once
+// The three places: the keep's grounds, the shop inside the tower, and the forest.
+// Each is a tile grid (16 px) of ground plus objects standing on it. Walking uses a breadth-first
+// path over the free tiles; the night's creatures follow a flow field toward the keep door.
+#include "core.h"
+
+enum MapId : uint8_t { MAP_GROUNDS = 0, MAP_SHOP, MAP_FOREST, MAP_COUNT };
+enum Ground : uint8_t { G_GRASS = 0, G_GRASS_B, G_DIRT, G_SAND, G_COBBLE, G_COBBLE_B, G_FLOOR, G_WALL, G_SOIL, G_DARK };
+enum ObjKind : uint8_t {
+  OK_DECOR = 0,   // just stands there (may be solid)
+  OK_NODE,        // forest find: a = NODES index, b = node slot (regrowth)
+  OK_PLOT,        // garden plot: a = plot index
+  OK_DOOR,        // into the tower
+  OK_EXIT,        // to another map: a = map, b = arrival spot
+  OK_SHELF,       // shop shelf: a = shelf index
+  OK_CAULDRON, OK_COUNTER, OK_BED, OK_BOOKCASE, OK_WELL, OK_PORTAL, OK_BRAMBLE, OK_SIGN
+};
+
+#define MAX_TW 48
+#define MAX_TH 30
+#define MAX_OBJ 200
+
+struct Obj {
+  uint16_t sprite;
+  int16_t x, y;          // feet (bottom centre) in map pixels
+  uint8_t kind;
+  int8_t fx0, fy0, fx1, fy1;   // solid footprint in tiles relative to the feet tile (inclusive); fx0 > fx1 = none
+  int16_t a, b;
+  bool flip;
+  bool hidden;
+  uint8_t hitW, hitH;    // for objects without a picture (doors, exits, plots): tap area around the feet
+};
+#define NO_SPRITE 0xFFFF
+
+struct Map {
+  uint8_t id;
+  int w = 0, h = 0;      // tiles
+  uint8_t ground[MAX_TW * MAX_TH];
+  uint8_t solid[MAX_TW * MAX_TH];
+  Obj objs[MAX_OBJ];
+  int nObj = 0;
+  bool indoor = false;
+
+  bool inside(int tx, int ty) const { return tx >= 0 && ty >= 0 && tx < w && ty < h; }
+  bool free(int tx, int ty) const { return inside(tx, ty) && !solid[ty * w + tx]; }
+  Obj &add(uint16_t spr, int x, int y, uint8_t kind = OK_DECOR, int fx0 = 0, int fy0 = 0, int fx1 = -1, int fy1 = -1);
+  void rebuildSolid();
+  int objAt(float wx, float wy, bool interactOnly) const;   // the topmost object whose picture covers this point
+};
+
+// paths: tiles from start to goal (or next to an object), written into out (map pixels, tile centres)
+struct Path { int n = 0, i = 0; int16_t x[256], y[256]; };
+bool findPath(const Map &m, float sx, float sy, int gx, int gy, Path &out, const Obj *nextTo = nullptr);
+bool lineFree(const Map &m, float ax, float ay, float bx, float by);
+
+// the night: distance (in steps) from every tile to the keep door; 0xFFFF = unreachable.
+// blocked tiles (barricades) cost extra instead of being walls, so creatures go round when they can
+// and break through when they can't
+void buildFlow(const Map &m, int gx, int gy, const uint8_t *extraCost, uint16_t *dist);
+
+// fixed places on the maps (map pixels)
+struct Spot { int16_t x, y; };
+extern const Spot KEEP_DOOR, ROAD_IN, PATH_TURN, FOREST_EXIT, GROUNDS_FROM_FOREST, GROUNDS_FROM_SHOP;
+extern const Spot SHOP_DOOR, SHOP_SERVE, SHOP_CUSTOMER, SHOP_BED, FOREST_ENTRY;
+extern const Spot SHELF_POS[6];
+extern const Spot NIGHT_SPAWN[3];
+Spot plotPos(int i);   // top-left of a 2x2-tile garden plot
+#define MAX_PLOTS 12
+
+void buildGrounds(Map &m, int plots);
+void buildShop(Map &m, int shelves);
+void buildForest(Map &m, int zonesOpen);

@@ -1,10 +1,37 @@
-Wizard's Keep — Checkpoint 0.2.1 (Sprites)
+Wizard's Keep - Checkpoint 0.3 "Open for business" (2026-12-06)
 
-What changed since 0.2.0:
-- Real 12×16 pixel sprites for all 14 visitors and 3 monster types.
-- Sprites stored in PROGMEM (Sprites.h) so they cost almost no RAM.
-- Transparent blit routine draws only non-zero pixels.
-- Shop visitors and night monsters now use the new sprites instead of pure procedural shapes.
-- Still extremely lightweight — each sprite is only 384 bytes in flash.
+A full rebuild of the game.
 
-The sprites are intentionally chunky and readable at the tiny size required by the 320×240 screen.
+What's in:
+- Click-to-move: tap anywhere to walk there (proper pathfinding around furniture and trees).
+  Tap a thing to walk to it and use it.
+- Three places, built from the real tileset and props cut fresh from the raw sheets:
+  - the shop inside the tower
+  - the grounds (garden, well, portal, road)
+  - a three-zone forest
+- 118 characters cut cleanly from the raw roster. About 80 of them are shop visitors, each with
+  their own lines and portrait. 25 are night creatures, and 6 are bosses.
+- Day systems:
+  - gathering, with regrowth
+  - the garden (water, rain, harvest)
+  - the cauldron: 16 recipes, brewing on the clock, and an experiment mode that discovers recipes
+  - shelves and stocking
+  - customers who browse, queue, wait (patience bar) and pay
+  - haggling, requests, 12 quests and 3 special visitors
+  - research (13 topics), renown levels, and a journal (quests, recipes, folk, creatures)
+- Night systems:
+  - a prepare phase showing the path the creatures will take
+  - 6 kinds of defence and 4 spells
+  - quick potions and the Starfall charm
+  - creature tricks: thieves, flyers, ghosts, splitters, healers, summoners, armour, freezing,
+    beams and explosions
+  - a boss every fifth night, loot, and a dawn summary
+- Day-to-night lighting through the palette (dawn, dusk, indoors, night with glowing lamps), and rain.
+- Save in NVS, with Continue or New game on the title screen.
+- PC harness (tools/host) for screenshots, and an ASan/UBSan soak test (no faults over 300k frames).
+
+Not yet:
+- No hardware build was possible here, so this checkpoint is verified on the PC harness only.
+  CI will be the first to compile it for the Core2.
+- Characters have one frame each (they bob as they walk). Walk cycles would need new art.
+- Sound is simple tones.

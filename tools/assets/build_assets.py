@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Build the game's art: every sprite shrunk to its game size, all of them mapped onto one
+256-colour palette (index 0 = clear), written to src/gen/assets.h / assets.cpp.
+The palette is what the game re-lights for dawn, dusk and night.
+Run: python3 tools/assets/build_assets.py   (after tools/assets/extract_raw.py)
+"""
+import json, os, sys
+import numpy as np
+from PIL import Image, ImageFont, ImageDraw
+sys.path.insert(0, os.path.dirname(__file__))
+import catalog as C
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+EX = os.path.join(ROOT, 'art', 'extracted')
+PACK = os.path.join(ROOT, 'art', 'pack', 'sprites')
+GEN = os.path.join(ROOT, 'src', 'gen')
+
+
+def shrink(img, scale=None, box=None):
+    """RGBA downscale with clean edges: colour averaged over opaque pixels only, alpha thresholded."""
+    w, h = img.size
+    if box:
+        k = min(box[0] / w, box[1] / h)
+    else:
+        k = scale
+    nw, nh = max(1, round(w * k)), max(1, round(h * k))
+    a = np.array(img).astype(np.float32)
+    al = a[..., 3:4] / 255.0
+    pre = np.concatenate([a[..., :3] * al, al * 255], -1).astype(np.float32)
+    pim = Image.fromarray(np.clip(pre, 0, 255).astype(np.uint8), 'RGBA').resize((nw, nh), Image.BOX)
+    p = np.array(pim).astype(np.float32)
+    alpha = p[..., 3:4] / 255.0
+    rgb = np.where(alpha > 0.01, p[..., :3] / np.maximum(alpha, 1e-3), 0)
+    out = np.zeros((nh, nw, 4), np.uint8)
+    out[..., :3] = np.clip(rgb, 0, 255)
+    out[..., 3] = (p[..., 3] > 118) * 255
+    # a little crispness: shrinking blurs pixel art; sharpen colour lightly
+    return Image.fromarray(out, 'RGBA')
+
+
+def tileable(img, n=16):
+    """A square swatch -> an n x n texture that repeats without a seam (edges cross-faded)."""
+    w, h = img.size
+    # take the middle at roughly the game's own scale (about 2.4 sheet pixels per game pixel),
+    # so grass stays grass instead of a muddy average of the whole swatch
+    side = min(w, h, int(n * 2.4))
+    x0, y0 = (w - side) // 2, (h - side) // 2
+    img = img.crop((x0, y0, x0 + side, y0 + side)).convert('RGB').resize((n * 2, n * 2), Image.LANCZOS).resize((n, n), Image.BOX)
+    a = np.array(img).astype(np.float32)
+    r = np.roll(np.roll(a, n // 2, 0), n // 2, 1)
+    yy, xx = np.mgrid[0:n, 0:n]
+    d = np.minimum(np.minimum(xx, n - 1 - xx), np.minimum(yy, n - 1 - yy)) / (n / 4)
+    wgt = np.clip(d, 0, 1)[..., None]
+    out = a * wgt + r * (1 - wgt)
+    o = np.zeros((n, n, 4), np.uint8); o[..., :3] = out.clip(0, 255); o[..., 3] = 255
+    return Image.fromarray(o, 'RGBA')
+
+
+def clean_pack_item(img):
+    """Pack icons sometimes keep a rim of their old backdrop: drop edge-connected pixels that are
+    near the darkest border colour."""
+    a = np.array(img.convert('RGBA'))
+    op = a[..., 3] > 0
+    if not op.any():
+        return img
+    border = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]])
+    border = border[border[..., 3] > 0][..., :3].astype(int)
+    if len(border) > 8:
+        from scipy import ndimage as ndi
+        ref = np.median(border, 0)
+        near = (np.abs(a[..., :3].astype(int) - ref).sum(-1) < 60) & op
+        lab, n = ndi.label(near)
+        edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
+        kill = np.isin(lab, list(edge))
+        if kill.sum() < 0.5 * op.sum():
+            a[kill, 3] = 0
+    return Image.fromarray(a, 'RGBA')
+
+
+def main():
+    sprites = []   # (name, RGBA image)
+    chars = json.load(open(os.path.join(EX, 'chars', 'meta.json')))
+    for i, name in C.CHARS.items():
+        im = Image.open(os.path.join(EX, 'chars', f'c{i:03d}.png')).convert('RGBA')
+        sprites.append(('ch_' + name, shrink(im, C.BIG.get(name, C.CHAR_SCALE))))
+        sprites.append(('pt_' + name, shrink(im, box=(52, 64))))
+    for i, (name, sc) in C.WORLD.items():
+        im = Image.open(os.path.join(EX, 'world', f'w{i:03d}.png')).convert('RGBA')
+        sprites.append(('w_' + name, shrink(im, sc)))
+    sheet = np.array(Image.open(os.path.join(ROOT, 'art', 'reference', 'cozy_world_tileset_concept.png')).convert('RGB'))
+    fg = np.load(os.path.join(EX, 'world_fg.npy'))
+    for name, ((x0, y0, x1, y1), sc) in C.RECTS.items():
+        rgba = np.zeros((y1 - y0, x1 - x0, 4), np.uint8)
+        rgba[..., :3] = sheet[y0:y1, x0:x1]; rgba[..., 3] = fg[y0:y1, x0:x1] * 255
+        sprites.append(('b_' + name, shrink(Image.fromarray(rgba, 'RGBA'), sc)))
+    for i, name in C.ITEMS.items():
+        im = clean_pack_item(Image.open(os.path.join(PACK, 'items', f'items_{i:03d}.png')))
+        sprites.append(('i_' + name, shrink(im, box=(16, 16))))
+    for name, (kind, ref) in C.TILES.items():
+        im = Image.open(os.path.join(EX, 'world', f'w{ref:03d}.png')).convert('RGBA')
+        sprites.append(('t_' + name, tileable(im)))
+    # ---- one palette for everything ----
+    pix = np.concatenate([np.array(s)[..., :3][np.array(s)[..., 3] > 0] for _, s in sprites])
+    rng = np.random.default_rng(1)
+    sample = pix[rng.choice(len(pix), min(len(pix), 120000), replace=False)]
+    side = int(np.ceil(np.sqrt(len(sample))))
+    canvas = np.zeros((side * side, 3), np.uint8); canvas[:len(sample)] = sample; canvas[len(sample):] = sample[0]
+    q = Image.fromarray(canvas.reshape(side, side, 3)).quantize(colors=255, method=Image.Quantize.MEDIANCUT, kmeans=2)
+    pal = np.array(q.getpalette()[:255 * 3]).reshape(-1, 3)
+    # nearest palette entry per pixel
+    def to_idx(img):
+        a = np.array(img)
+        rgb = a[..., :3].reshape(-1, 3).astype(np.int32)
+        d = ((rgb[:, None, :] - pal[None, :, :]) ** 2).sum(-1)
+        idx = d.argmin(1).reshape(a.shape[:2]) + 1
+        idx[a[..., 3] == 0] = 0
+        return idx.astype(np.uint8)
+    blob = bytearray(); table = []
+    for name, im in sprites:
+        idx = to_idx(im)
+        h, w = idx.shape
+        table.append((name, w, h, len(blob)))
+        blob += idx.tobytes()
+    # ---- font: the classic PIL bitmap font (variable width, 11 px) ----
+    font = ImageFont.load_default_imagefont()
+    glyphs = []
+    for c in range(32, 127):
+        ch = chr(c)
+        l, t, r, b = font.getbbox(ch)
+        adv = max(3, int(font.getlength(ch))) if hasattr(font, 'getlength') else r
+        img = Image.new('1', (8, 11), 0)
+        ImageDraw.Draw(img).text((0, 0), ch, font=font, fill=1)
+        bits = np.array(img)
+        rows = [int(sum((1 << (7 - x)) for x in range(8) if bits[y, x])) for y in range(11)]
+        glyphs.append((adv, rows))
+    # ---- write ----
+    os.makedirs(GEN, exist_ok=True)
+    with open(os.path.join(GEN, 'assets.h'), 'w') as f:
+        f.write('// generated by tools/assets/build_assets.py - do not edit\n#pragma once\n#include <stdint.h>\n\n')
+        f.write('struct SpriteDef { uint16_t w, h; uint32_t off; };\n')
+        f.write(f'#define SPRITE_COUNT {len(table)}\n')
+        f.write('enum SpriteId : uint16_t {\n')
+        for k, (name, w, h, off) in enumerate(table):
+            f.write(f'  SPR_{name.upper()} = {k},\n')
+        f.write('};\n')
+        f.write('extern const SpriteDef SPRITES[SPRITE_COUNT];\nextern const uint8_t SPRITE_PX[];\n')
+        f.write('extern const uint8_t PALETTE_RGB[256 * 3];\n')
+        f.write('extern const uint8_t FONT_ADV[95];\nextern const uint8_t FONT_ROWS[95 * 11];\n#define FONT_H 11\n')
+        f.write('const char *spriteName(int id);\n')
+    with open(os.path.join(GEN, 'assets.cpp'), 'w') as f:
+        f.write('// generated by tools/assets/build_assets.py - do not edit\n#include "assets.h"\n\n')
+        f.write('const SpriteDef SPRITES[SPRITE_COUNT] = {\n')
+        for name, w, h, off in table:
+            f.write(f'  {{{w}, {h}, {off}}},  // {name}\n')
+        f.write('};\n')
+        f.write('static const char *const NAMES[SPRITE_COUNT] = {' + ','.join(f'"{n}"' for n, *_ in table) + '};\n')
+        f.write('const char *spriteName(int id) { return id >= 0 && id < SPRITE_COUNT ? NAMES[id] : ""; }\n')
+        f.write('const uint8_t PALETTE_RGB[256 * 3] = {0,0,0,' + ','.join(str(int(v)) for v in pal.reshape(-1)) + '};\n')
+        f.write(f'const uint8_t SPRITE_PX[{len(blob)}] = {{\n')
+        for k in range(0, len(blob), 64):
+            f.write(','.join(str(b) for b in blob[k:k + 64]) + ',\n')
+        f.write('};\n')
+        f.write('const uint8_t FONT_ADV[95] = {' + ','.join(str(a) for a, _ in glyphs) + '};\n')
+        f.write('const uint8_t FONT_ROWS[95 * 11] = {' + ','.join(str(r) for _, rows in glyphs for r in rows) + '};\n')
+    print(len(table), 'sprites,', len(blob), 'bytes of pixels')
+    # preview of everything at game size, through the palette
+    cols = 16; cell = 72
+    S = Image.new('RGB', (cols * cell, ((len(table) + cols - 1) // cols) * (cell + 10)), (60, 60, 70)); d = ImageDraw.Draw(S)
+    palf = np.vstack([[255, 0, 255], pal]).astype(np.uint8)
+    for k, (name, w, h, off) in enumerate(table):
+        idx = np.frombuffer(bytes(blob[off:off + w * h]), np.uint8).reshape(h, w)
+        rgba = np.zeros((h, w, 4), np.uint8); rgba[..., :3] = palf[idx]; rgba[..., 3] = (idx > 0) * 255
+        im = Image.fromarray(rgba, 'RGBA')
+        if w > cell - 4 or h > cell - 4: im.thumbnail((cell - 4, cell - 4), Image.NEAREST)
+        x, y = (k % cols) * cell, (k // cols) * (cell + 10)
+        S.paste(im, (x + 2, y + 2), im); d.text((x + 2, y + cell - 2), name[:12], fill=(255, 220, 120))
+    S.save(os.path.join(ROOT, 'art', 'game_sprites_preview.png'))
+
+
+if __name__ == '__main__':
+    main()

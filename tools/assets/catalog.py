@@ -1,0 +1,97 @@
+"""What the game uses from the art, and at what size.
+
+CHARS: index in art/extracted/chars (cut from the raw character sheet) -> sprite name.
+WORLD: index in art/extracted/world (cut from the raw world sheet) -> name, scale.
+RECTS: things cut straight from the raw world sheet by rectangle (the buildings).
+ITEMS: index in the pack's sprites/items folder -> icon name (16x16).
+TILES: ground textures made tileable from swatches on the world sheet.
+"""
+CHAR_SCALE = 0.21       # world size: the wizard stands ~35 px tall
+PORTRAIT_SCALE = 0.42   # dialogue portraits
+
+CHARS = {
+    0: 'starlit_shroud', 1: 'violet_wraith', 2: 'bark_druid', 3: 'wizard', 4: 'hedge_witch', 5: 'grey_magus',
+    6: 'lady_pale', 7: 'crystal_sage', 8: 'hermit_staff', 9: 'toad_merchant', 10: 'cap_elder', 11: 'green_witch',
+    12: 'moth_witch', 13: 'black_cat_big', 14: 'nell', 15: 'mara', 16: 'apron_girl', 17: 'rosa', 18: 'cap_lad',
+    19: 'woodcutter', 20: 'smith', 21: 'farmer', 22: 'hunter', 23: 'prospector', 24: 'baker', 25: 'bard',
+    26: 'violet_apprentice', 27: 'ranger', 28: 'braid_ranger', 29: 'shadow_rogue', 30: 'lady_violet', 31: 'lady_gold',
+    32: 'knight', 33: 'mace_knight', 34: 'spear_knight', 35: 'red_blade', 36: 'cutthroat', 37: 'young_hero',
+    38: 'archer', 39: 'night_girl', 40: 'antler_druid', 41: 'green_eye', 42: 'plague_doctor', 43: 'ogre',
+    44: 'pale_traveler', 45: 'moss_dwarf', 46: 'pack_dwarf', 47: 'blue_mage', 48: 'potion_old', 49: 'little_lass',
+    50: 'hood_child', 51: 'cat_folk', 52: 'rabbit_folk', 53: 'fox_folk', 54: 'bear_folk', 55: 'frog_folk',
+    56: 'twig_kid', 57: 'mushroom_kid', 58: 'slime', 59: 'goblin', 60: 'goblin_b', 61: 'hood_goblin',
+    62: 'wicker_man', 63: 'skeleton', 64: 'dark_skeleton', 65: 'wraith', 66: 'snap_plant', 67: 'moss_golem',
+    68: 'bramble', 69: 'violet_ghost', 70: 'blue_ghost', 71: 'horned_demon', 72: 'red_demon', 73: 'purple_dragon',
+    74: 'gargoyle', 75: 'red_imp', 76: 'white_dragon', 77: 'ice_golem', 78: 'stone_golem', 79: 'ember_elemental',
+    80: 'ghoul', 81: 'bone_knight', 82: 'eye_spider', 83: 'hood_villager', 84: 'farmwife', 85: 'small_dwarf',
+    86: 'beak_mask', 87: 'big_toad', 88: 'mushroom_girl', 89: 'lantern_man', 90: 'big_beard', 91: 'sorceress',
+    92: 'top_hat', 93: 'monocle', 94: 'tinkerer', 95: 'village_wife', 96: 'blue_girl', 97: 'boy', 98: 'granny',
+    99: 'goblin_c', 100: 'deer_spirit', 101: 'pumpkin_head', 102: 'bone_spear', 103: 'tall_wraith', 104: 'crystal_knight',
+    105: 'hood_rogue', 106: 'rock_golem', 107: 'eye_tentacle', 108: 'jelly_ghost', 109: 'bat_imp', 110: 'purple_cat',
+    111: 'black_cat', 112: 'white_owl', 113: 'crow', 114: 'cardinal', 115: 'sprout', 116: 'redcap', 117: 'browncap',
+}
+BIG = {'purple_dragon': 0.30, 'white_dragon': 0.30, 'ogre': 0.24, 'rock_golem': 0.26, 'stone_golem': 0.26,
+       'ice_golem': 0.26, 'ember_elemental': 0.24, 'eye_tentacle': 0.24, 'moss_golem': 0.24}
+
+# world sheet objects: index -> (name, scale)
+T, B, F = 0.46, 0.40, 0.40   # trees, small flora, furniture
+WORLD = {
+    1: ('tree_oak', T), 2: ('tree_teal', T), 3: ('tree_pink', T), 4: ('pine', T), 5: ('tree_plum', T),
+    6: ('tree_young', T), 7: ('pine_b', T), 8: ('tree_teal_b', T), 9: ('tree_oak_b', T), 10: ('tree_dead', T),
+    11: ('flower_pink', B), 12: ('flower_white', B), 13: ('rock_a', B), 14: ('rock_b', B), 15: ('rock_moss', B),
+    16: ('flower_patch', B), 17: ('bush_small', B), 18: ('rock_c', B), 19: ('sprout_bush', B), 20: ('flower_blue', B),
+    21: ('bush_green', B), 22: ('herb_star', B), 23: ('bush_redberry', B), 24: ('bush_tealberry', B), 25: ('stump', B),
+    26: ('bush_round', B), 27: ('bush_apple', B), 28: ('bush_berry', B), 29: ('mushroom_pale', B), 30: ('bush_pine', B),
+    31: ('toadstool', B), 32: ('bush_spiky', B), 33: ('wall_bit', F), 34: ('wall_long', F), 35: ('banner_purple', F),
+    36: ('gate', F), 37: ('lantern_post', F), 38: ('banner_blue', F), 39: ('bush_teal', B), 40: ('bush_round2', B),
+    42: ('stump_b', B), 43: ('vine_herb', B), 45: ('bush_c', B), 46: ('bush_flower', B), 47: ('well', F),
+    49: ('shelf_potions', F), 50: ('crystal_cluster', F), 51: ('herb_tall', B), 52: ('fence_short', F),
+    53: ('market_stall', F), 55: ('chest_purple', F), 56: ('chest_purple_big', F), 57: ('chair', F), 59: ('lantern', F),
+    60: ('cabinet_purple', F), 61: ('chair_purple', F), 62: ('chest_wood', F), 63: ('chest_wood_b', F),
+    64: ('alchemy_station', F), 65: ('fountain', F), 66: ('barrel', F), 67: ('bed_wood', F), 68: ('bed_purple', F),
+    69: ('chair_wood', F), 70: ('lamp_small', F), 74: ('tree_pink_small', T), 75: ('wardrobe', F), 76: ('tree_oak_small', T),
+    77: ('tree_teal_small', T), 78: ('bookcase', F), 79: ('desk_potion', F), 80: ('side_table', F), 81: ('pot', F),
+    82: ('herb_tall_b', B), 84: ('sign_a', F), 85: ('sign_b', F), 86: ('bed_royal', F), 87: ('lamp_stand', F),
+    88: ('pine_small', T), 89: ('rug_purple', F), 90: ('banner_orange', F), 91: ('lamp_post_b', F), 92: ('cabinet_small', F),
+    96: ('mushroom_red_s', B), 97: ('herb_leafy', B), 98: ('herb_blue', B), 99: ('herb_teal', B), 100: ('herb_bush', B),
+    101: ('lantern_post_c', F), 102: ('herb_reed', B), 103: ('bookshelf_plants', F), 104: ('table_purple', F),
+    105: ('table_wood', F), 106: ('rock_d', B), 107: ('toadstool_big', B), 108: ('bush_flowers', B), 109: ('flower_s', B),
+    110: ('flower_s2', B), 111: ('rug_green', F), 112: ('hourglass', F), 113: ('chest_big', F), 114: ('fence_long', F),
+    117: ('pond', 0.46), 118: ('mushroom_tan', B), 119: ('mushroom_red_t', B), 120: ('mushroom_purple', B),
+    121: ('bush_purpleflower', B), 122: ('herb_yellow', B), 123: ('tree_round', T), 124: ('cabinet_double', F),
+    125: ('stool', F), 128: ('crystal_flower', B), 129: ('mushroom_red2', B), 130: ('mushroom_grey', B),
+    131: ('bush_flowering', B), 132: ('sprout_tiny', B), 133: ('crystal_blue', F), 134: ('scrying_cauldron', F),
+    135: ('crystal_purple', F), 136: ('crystal_green', F), 137: ('potion_jar', F), 138: ('frames', F), 139: ('cabinet_tall', F),
+    140: ('lantern_jar', F), 141: ('sign_lamp', F), 144: ('herb_white', B), 145: ('rock_e', B), 146: ('herb_flower', B),
+    147: ('bush_big', B), 148: ('bush_purple', B), 149: ('shelf_ladder', F), 150: ('post_lamp', F), 151: ('sign_board', F),
+    153: ('fence_post', F), 154: ('banner_purple_b', F), 155: ('portal_arch', 0.42), 156: ('herb_green', B),
+    157: ('tree_dead_b', T), 160: ('bridge', 0.46), 161: ('potted_plant', F), 162: ('orb_purple', F), 163: ('hourglass_b', F),
+    164: ('skull_jar', F), 165: ('lantern_potion', F), 166: ('crystal_tiny', B), 168: ('fence_long_b', F),
+    169: ('statue_purple', F), 170: ('statue_blue', F), 171: ('candelabra', F), 172: ('pumpkin_lantern', F),
+    173: ('obelisk', F), 174: ('crate', F), 175: ('crate_small', F), 176: ('chair_tall', F), 177: ('skull_flowers', B),
+    178: ('bush_s', B), 179: ('rock_s', B),
+}
+# cut by rectangle on the raw world sheet (x0, y0, x1, y1), scale
+RECTS = {
+    'tower': ((0, 8, 302, 452), 0.42),
+    'cottage': ((365, 150, 548, 452), 0.42),
+    'greenhouse': ((548, 150, 730, 458), 0.42),
+}
+# the pack's items folder (16x16 icons)
+ITEMS = {
+    133: 'apple', 105: 'redcap', 47: 'violetcap', 113: 'bluecap', 128: 'tancap', 78: 'glowcap', 66: 'pinkcap',
+    114: 'pumpkin', 115: 'grapes', 83: 'nightberry', 135: 'sage', 138: 'herb_sprig', 112: 'herb_bundle', 94: 'mandrake',
+    121: 'twigs', 136: 'log', 38: 'bone', 74: 'skull', 61: 'horned_skull', 65: 'violet_skull', 106: 'eye',
+    92: 'amethyst', 123: 'ruby', 145: 'ruby_b', 146: 'sapphire', 147: 'quartz', 148: 'starstone', 97: 'moonstone',
+    90: 'frost_crystal', 98: 'potion_violet', 129: 'potion_green', 130: 'potion_teal', 131: 'potion_pink',
+    149: 'potion_amber', 126: 'jar_green', 127: 'jar_moss', 53: 'scroll', 103: 'scroll_b', 117: 'scroll_c', 23: 'book_red',
+    28: 'book_violet', 75: 'pouch', 99: 'pouch_b', 89: 'amber', 125: 'star_charm', 122: 'amulet', 67: 'amulet_green',
+    63: 'compass', 71: 'voodoo', 72: 'cage', 104: 'feather', 22: 'ember', 35: 'redberry', 107: 'grapes_b', 137: 'firebloom',
+    139: 'sunbloom', 70: 'sapling', 102: 'skull_b', 16: 'jar_stars', 4: 'hourglass_i', 25: 'orb', 9: 'hourglass_v',
+    45: 'void_ring', 50: 'pumpkin_b', 116: 'amethyst_b', 82: 'clockwork', 111: 'wing', 88: 'barrel_i', 34: 'brazier',
+}
+# ground textures: name -> world index or rect, plus darkening
+TILES = {
+    'grass': ('w', 127), 'grass_b': ('w', 126), 'dirt': ('w', 142), 'sand': ('w', 143),
+    'cobble': ('w', 115), 'cobble_b': ('w', 116),
+}
