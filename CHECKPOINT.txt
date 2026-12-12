@@ -1,4 +1,151 @@
-Wizard's Keep - Checkpoint 0.4.4 "The Grimoire" (2026-12-06)
+Wizard's Keep - Checkpoint 0.7.0 "The Lost and Found" (2026-12-12)
+
+NOTHING TO DELETE: every change is a new or replaced file. New folder: art/chars (the pack
+characters in use, copied the way art/items is).
+
+REPLACE THE SD FILE: 60 new item pictures and 55 new characters, so copy the new
+sd/wizkeep/sprites.z to the card. (They live on the card, not in flash.)
+
+SAVES: 0.4, 0.5 and 0.6 saves all load. The save is version 7 now: the item and recipe tables
+doubled in room (256 items, 128 recipes). 0.6 saves are converted on first load.
+
+What's new (0.7)
+- 61 new items: 15 ingredients (four new garden herbs with seed at Hopwick's, mistletoe on the old
+  oaks, fern seed in the hollow, elder and hag stones at the ford, bog oak in the fen, and the
+  Mid-Realm's starcap, star jelly, carbuncle, emerald and golden bough), 5 creature drops, 9 lost
+  things, 26 brews and charms, and one keepsake.
+- 26 new recipes from level 2 to level 30, at least one new one every level from 19 to 30.
+  Level-ups now teach up to two recipes, since there are more of them.
+- 44 new visitors, drawn from the pack's own character folders. Two new visitor tiers: tier 8 at
+  level 20 (folk asking after what they've lost) and tier 9 at level 25 (from the far side).
+- 4 new quests: The Drowned Choir (level 13), and Edmund Wyvil's three, levels 25 to 30. Quest
+  givers can now have a chain, and the story quests can be taken again if they lapse.
+- 13 new creatures: winter wolves, the Grey Man, wyrmlings, bog oaks, winding-sheets and Jenny
+  Greenteeth by night and in the fen; five of the Mid-Realm's own (tier 6), which also come to the
+  keep from level 22; and two great creatures, the King Under the Hill and the Warden of the Ways.
+  They join the boss nights after the first six, and guard depths 20 and 25 of the realm.
+- New things to use in a fight: All-Heal (you and the door, fully), Fern-Seed Charm (they lose
+  sight of you), Seal of Solomon (everything kneels), Carbuncle Lamp (in the realm: marks the rift
+  and the caches), Elixir Vitae (fall in the realm and get up again). The quick slots pick the best
+  you're carrying; the bag's Use button works in the fen and the realm too now.
+- 3 new studies: The Still-Room (crops yield more), Lost Property (realm caches give more),
+  The Orrery (cheaper spells, faster mana).
+- docs/dev/LORE.md has a new section on how the 0.7 content hangs together.
+
+After your first look (0.7.0b)
+- Lost-and-found folk (and the lost things Wat and Ambrose turn up) now wait until at least four of
+  the portal's eight feats are done: the six great creatures, a Black Mirror, the Opening Night.
+- New study, Send a Fetch (level 5, 150 gold, 2 ectoplasm): once a day, tap Fetch in the shop and
+  your double minds the counter for three hours of game time (about 90 seconds). Nobody's
+  patience runs down while it's there. When it fades you're told the queue is getting restless,
+  and the timers start again as normal. It stands behind the counter: the wizard, in shadow.
+
+Checks run on this build: dialogue_check 0 problems, reach_check 0 problems (every request, quest
+and study can be met at the level it comes up), a scripted walkthrough of the new quests, the
+realm guardians, the new charms, the fen and the river under ASan/UBSan: clean. The full soak was
+not run for this checkpoint.
+
+------------------------------------------------------------------------------------------------
+
+Wizard's Keep - Checkpoint 0.6.0 "Down the Roads" (2026-12-11)
+
+NOTHING TO DELETE THIS TIME: every change is a new or replaced file.
+
+REPLACE THE SD FILE AGAIN: 14 new item pictures, so copy the new sd/wizkeep/sprites.z to the card.
+
+SAVES: 0.4 and 0.5 saves both load. The 0.6 state lives in what was spare room in the 0.5 save.
+Older saves are credited for the great creatures already met on boss nights.
+
+Down the roads (0.6)
+- The river (west road, from level 4): the village is on the far bank. The ferry ties up at the
+  village's dock and works the river with villagers aboard, most days 8:00-17:30. It never comes
+  to our dock. Tap it to shout across: gossip, and sometimes a parcel thrown over.
+- Ambrose, the hermit of the ford: barter (three swaps a day, no coin), news (a rumour a day,
+  drawn from the game: next boss night, finds you're short of, who's coming to the shop, the fen,
+  the portal) and errands (3-5 days, gold and renown; shown in the journal).
+- The fen (east road): opened by the Hermit's first errand at level 12 (two Lych Lanterns). Like
+  the forest but with creatures abroad by day. Fight with the staff and spells; health, mana,
+  spells and potions show while you're there. Mostly safe: fall and you wake at the edge an hour
+  later. Fen finds and drops: sundew, bog myrtle, bog iron, wisp-light, bell bronze.
+- The Mid-Realm (the portal): level 20, all six great creatures beaten once, a Black Mirror, then
+  survive the Opening Night (seven waves, all six bosses, no rest between). After that, one trip a
+  day; the clock stops inside. Every depth is a new map; it goes on as deep as you can go, harder
+  and richer as it goes, with a guardian every fifth depth and a waystone to start from every five.
+  Portal out any time. Fall and half of what you found that trip waits in a glimmer at that depth
+  until you fetch it, or fall again.
+- New: 14 items, 3 recipes (Willow-Bark Draught, Halcyon Charm, Ros Solis), 5 studies.
+
+Walking where you should (0.6, after the preview)
+- Water and the Mid-Realm's void were walkable: only walls counted as solid. Both are solid now,
+  so nothing (the wizard, creatures, finds, caches, the glimmer) can be on them. The soak checks
+  it on every map.
+- The void now has a rock face and edge where the path ends, so it reads as a drop, not as dark
+  ground.
+- The river has a dock on each bank, not a bridge that stops halfway.
+- The fen is one area, like a forest zone. Its side trails used to run to the map's edge and look
+  like ways on; they now end inside. The only way in or out is the road on the west edge.
+- A realm guardian could be placed over the void; it now stands on the way down itself.
+
+NOT YET RE-SOAKED: the full soak was stopped to get this to you. The quick walkthrough (river,
+hermit, ferry, fen, portal, realm depths 1-5, falling, the glimmer) runs clean under the sanitizers.
+
+Tools
+- The soak test walks every tile and uses every object of the river, the fen and seven realm depths,
+  and fights in each. reach_check counts the new places. cheat away / hermit / ferry / glimmer.
+
+---------------- 0.5.0 ----------------
+
+NOTHING TO DELETE THIS TIME: every change is a new or replaced file.
+
+REPLACE THE SD FILE: the pictures were rebuilt (19 new item icons), so the old sprites.z won't match
+this firmware. The screen will say so. Copy the new sd/wizkeep/sprites.z (or the website download)
+to the card's wizkeep folder.
+
+OLD SAVES CARRY OVER: the save format changed (version 6, with room to grow), and a 0.4 save is
+converted on load.
+
+Mushrooms you can count on (0.5)
+- The bug: forest spots picked their kind with a hash, and with this layout four kinds got no spot
+  at all: fly agarics, apple trees, mandrakes and rimestone never appeared. Every zone now deals its
+  kinds out in turn, so every kind gets at least two spots (checked in the soak).
+- Spawn logs: The Spawn Logs (level 3) puts three logs south of the garden. Rub a mushroom into one
+  (fly agaric, inkcap, foxfire, dreaming bolete, earthstar, scarlet elf cup) and it fruits every
+  2-3 days for good. The Mushroom Cellar (level 9) adds three more and a bigger crop.
+- The market sells inkcaps, fly agarics, boletes, mandrake and St John's wort too.
+- Finds regrow on their own clock (2 days, 3 for chopping and mandrake, 6 for fallen stars).
+
+Content past level 10 (0.5)
+- The barrow downs: a fourth forest zone, west of the crystal hollow (The Barrow Road, level 10).
+  Earthstars, scarlet elf cups, wolfsbane, black hellebore, barrow yew, elf-shot, fallen stars.
+- 19 new items, 11 new recipes (Oak-Gall Ink at 7, then one a level from 10 to 18, and The Red Stone
+  at 20), 2 new crops, 2 new defences (Lych Lantern, Barrow Sentinel), 4 new night creatures.
+- 19 new visitors (tiers 3, 5, 6 and 7; tier 6 comes at level 12 and tier 7 at 16) and 4 quests,
+  ending with The Great Work.
+- The bookcase: 9 new studies (to level 17), then three you can keep taking from level 12 (wand,
+  walls, prices), each rank dearer. So yes, the bookcase now keeps filling up.
+- Level cap 30. Bosses come round again after the sixth. Bigger waves and steeper creature health
+  after night 20.
+
+Can every request be met? (0.5)
+- tools/host/reach_check.cpp works out what can be had at every level and checks every request,
+  quest and study. Before 0.5: Reynard asked for a jovial elixir at level 2 (St John's wort wasn't
+  reachable until 6), Boreas' Breath needed rimestone before it existed, A Witch's Wager wanted dwale
+  before boletes, and draconite and star-iron only ever came from two boss kills each. All fixed; it
+  now reports 0 problems.
+
+Failed brews teach (0.5)
+- A dead head now tells you what was right ("Belladonna goes in Dwale.") and marks it in the
+  grimoire, where an unknown brew shows a box per ingredient, filled in as you find them. The notes
+  for every brew name or plainly describe what goes in.
+- Some toasts ran past the edge of the screen; shortened, and the clues are width-checked.
+
+Also
+- Bookcase: three to a page with room for the descriptions (they ran under the Study button).
+- Build bar fits eight defences. Market has two pages.
+- Tools: reach_check, night_balance, SOAK_LEVEL for a late-game soak, cheat log, the dev pack has
+  screens for the logs, the barrow downs, the late bookcase, the market and the eight-defence bar.
+
+---------------- 0.4.4 ----------------
 
 BEFORE YOU DROP THIS ZIP: the drop workflow only adds and replaces files, it never deletes.
 Delete these from the repo if they are still there (all unused now):
@@ -9,12 +156,16 @@ Delete these from the repo if they are still there (all unused now):
 Pictures on the SD card by default (latest)
 - -DWK_SPRITES_ON_SD is now on in platformio.ini, so the sprite pixels are not in the firmware.
   The device reads /wizkeep/sprites.z from the microSD card at boot.
-- The SD file comes from the website's new "Download SD Card Files" button (wizards-keep-sd-card.zip:
-  unzip onto the card's root), or from sd/wizkeep/ in the repo.
-  The page links to sd/wizards-keep-sd-card.zip, which the CI builds. Add these two lines to the
-  "Prepare Pages payload" step in .github/workflows/ci.yml, after the README line:
-            mkdir -p site/sd
-            (cd sd && zip -r -X ../site/sd/wizards-keep-sd-card.zip wizkeep)
+- The SD file comes from the website's new "Download SD Card File" button (sprites.z: put it in a
+  folder called wizkeep on the card), or from sd/wizkeep/ in the repo.
+  The page links to sd/wizkeep/sprites.z. In .github/workflows/ci.yml, "Prepare Pages payload" copies it
+  like the other files, and checkout takes the branch tip (so the build sees what drop_zip unpacked):
+            - uses: actions/checkout@v4
+              with:
+                ref: ${{ github.ref_name }}
+            ...
+            mkdir -p site/sd/wizkeep
+            cp sd/wizkeep/sprites.z site/sd/wizkeep/sprites.z
 - The boot splash (the keep at dusk, with the title) is in flash, about 36 KB. It shows immediately
   with "Reading the SD card...". If the card or file is missing, or doesn't match the firmware, the
   splash stays up and says what to do.

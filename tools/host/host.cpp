@@ -147,7 +147,7 @@ int main(int argc, char **argv) {
       else if (w == "quest") { game.s.quests[v].state = 1; game.s.quests[v].due = game.s.day + 3; }
       else if (w == "met") { for (int i = 0; i < v && i < VISITOR_COUNT; i++) game.s.met[i >> 3] |= 1 << (i & 7); }
       else if (w == "seen") { for (int i = 0; i < v && i < ENEMY_COUNT; i++) game.s.seen[i >> 3] |= 1 << (i & 7); }
-      else if (w == "recipes") { game.s.recipesKnown = v ? 0xFFFFFFFFu : game.s.recipesKnown; }
+      else if (w == "recipes") { if (v) for (int r = 0; r < RECIPE_COUNT; r++) game.learnRecipe(r); }
       else if (w == "talk") {
         // put visitor v at the counter, waiting, and open the conversation
         Visitor &vv = game.vis[0]; vv = Visitor(); vv.active = true; vv.def = (uint8_t)v; vv.map = MAP_SHOP; vv.state = VS_WAIT;
@@ -156,6 +156,9 @@ int main(int argc, char **argv) {
         game.s.met[v >> 3] |= 1 << (v & 7);
       }
       else if (w == "open") { game.openDialog(0); }
+      else if (w == "act") { game.dialogAction(game.dlg.act[v]); }   // act <option index>: as if that button were tapped
+      else if (w == "use") { game.useItem(v); }
+      else if (w == "give") { game.s.inv[v] += atoi(c3) ? atoi(c3) : 1; }
       else if (w == "adddef") {
         // adddef <type> <tx> <ty> [level]
         DefState &d = game.s.defs[game.s.nDefs++];
@@ -172,6 +175,11 @@ int main(int argc, char **argv) {
       else if (w == "map") { game.enterMap(v, v == MAP_SHOP ? SHOP_SERVE.x : (v == MAP_FOREST ? FOREST_ENTRY.x - 40 : KEEP_DOOR.x), v == MAP_SHOP ? SHOP_SERVE.y : (v == MAP_FOREST ? FOREST_ENTRY.y : KEEP_DOOR.y + 30)); }
       else if (w == "visitor") { game.visitorTimer = 0; }
       else if (w == "research") { game.s.research[v] = 1; game.rebuildMaps(); }
+      else if (w == "away") { game.s.away.fenOpen = 1; game.s.away.realmOpen = 1; game.s.away.realmDay = 0; game.enterAway((uint8_t)v, c3[0] ? atoi(c3) : 1); }   // away <1 river|2 fen|3 realm> [depth]
+      else if (w == "hermit") { game.talkHermit(); if (v) game.dialogAction(v); }        // hermit [action]
+      else if (w == "ferry") { game.ferryPhase = 2; game.ferryX = 180; game.ferryY = 240; game.ferryFolk[0] = 2; game.ferryFolk[1] = 5; }
+      else if (w == "glimmer") { game.s.away.glimDepth = (uint8_t)v; game.s.away.glimItem[0] = IT_NIGHTGLASS; game.s.away.glimN[0] = 3; game.s.away.glimGold = 120; }
+      else if (w == "log") { game.s.logs[v].crop = (uint8_t)atoi(c3); game.s.logs[v].readyDay = (uint16_t)(game.s.day + atoi(c4)); }   // log <i> <crop> <days>
       else if (w == "wizat") { game.wiz.x = v; game.wiz.y = atoi(c3); }
       else fprintf(stderr, "unknown cheat %s\n", a);
     }

@@ -120,3 +120,46 @@ The creatures are written like old bestiary entries: practical, slightly dry, on
 - Salamander: Paracelsus' fire spirit, which burns out your traps.
 - Walking Briar: slow, tough, grows back between blows.
 - Bosses get a line that makes you worry about the door.
+
+## 0.7: the threads that hold the new content together
+
+Nothing new goes in on its own. Every item has a place it comes from, a thing it's for, and
+somebody in the world who wants it; every new visitor picks up something already in the game.
+
+**Lost things.** The Mid-Realm is where lost things end up (the glimmer already works this way).
+So its caches hold other people's belongings, and from level 20 (tier 8) the owners come to the
+shop asking: Hollis Fenn's mother wants the family corn dolly, a ghost in the chapel ruins wants
+the book of hours she lost her place in, a boy wants the key to his late father's tin box. Wat
+sometimes fishes one out of the river by the weir and throws it over; Ambrose has a few to swap.
+Two of them can be studied at the bookcase instead (the Old Map, the Armillary Sphere), so the
+player chooses between kindness and progress. The Old Map shows no tower: just a door in a field.
+
+**Callbacks, paid off.** Early lines that hinted at something now have someone behind them:
+- Hollis's "something with too many knees" in the turnips: Old Neeps, whose cousin is in the snare.
+- Hamish's "something knocks back, politely": a Knocker comes up for lamps.
+- Captain Dorne's "two came back": Jory Ashdown, the third lad, out of the realm after "an afternoon".
+- Nell's oven that hums hymns: Parson Gurney's drowned choir. Ring them home and he tells you her
+  oven bricks came out of his nave.
+- The sealed letter from "a friend": Edmund Wyvil, the keeper before you, left it with the courier.
+- Captain Ysolde's bridge: her sergeant wants the colours back; the abbey infirmary is full of her men.
+- The Plough's brewer went over to hops; the alewife wants mugwort; by tier 6 the brewer wants gruit.
+
+**Tier 8 (level 20): the door is open.** Folk asking after what they've lost, people who came
+back out of the realm, and the late-game trades (mantles for the fell guide, strongboxes for the
+Goblin King's treasurer, laudanum for the abbey infirmary).
+
+**Tier 9 (level 25): the far side.** The Mid-Realm's own come shopping, and they have never met
+bitterness, stillness or starlight (Mote, the Glass Hart, Flitter). Paracelsus's homunculus wants
+a brother. A demon on parole wants a Seal of Solomon to bind himself good. And Edmund Wyvil.
+
+**The keeper before you (levels 25-30).** Three quests, one after another: a golden bough as the
+realm's toll to let him out; an elixir vitae when forty years catch up with him at once; and the
+Last Lamp, which shows everything lost in the realm the way home. Then he hands over the keys and
+goes down to the ford to learn to fish from Ambrose. No world-ending, no final boss: an old man
+retiring, and the job passing to you.
+
+**Sources for 0.7:** Roman soldiers' mugwort; gruit ale; hag stones and the night-hag; wolf-tooth
+and amber teething charms; the Elder Mother; St Agnes' Eve dream pillows; tooth-drawers and their
+drummers; witch posts in moorland farmhouses; mummia; Paracelsus's laudanum and homunculus;
+star jelly (pwdre ser); the carbuncle that lit Noah's ark; the Emerald Tablet; Solomon's seal;
+Aeneas' golden bough; the Grey Man of the fells; Jenny Greenteeth; winding-sheets.

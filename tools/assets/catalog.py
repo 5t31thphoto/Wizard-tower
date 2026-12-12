@@ -97,7 +97,55 @@ ITEMS = {
     72: 'snare', 214: 'kenaz', 163: 'herm', 90: 'rime_shard', 33: 'palisade', 47: 'censer', 85: 'sigil',
     # keepsakes and the spell familiar
     117: 'letter', 27: 'compass', 4: 'hourglass', 82: 'clockwork', 62: 'tome', 132: 'familiar',
+    # 0.5: the barrow downs and the later work
+    276: 'earthstar', 259: 'elf_cup', 209: 'wolfsbane', 285: 'hellebore', 251: 'yew', 299: 'elf_shot',
+    99: 'seed_wolfsbane', 274: 'seed_hellebore',
+    293: 'ink', 167: 'wolf_draught', 194: 'purge', 257: 'ointment', 165: 'mars', 45: 'mirror', 227: 'stoneskin',
+    238: 'alkahest', 145: 'red_stone', 43: 'lych', 179: 'sentinel',
+    # 0.6: the river, the fen, the mid-realm
+    204: 'willow', 175: 'mint', 25: 'pearl', 111: 'kingfisher', 252: 'sundew', 221: 'bogmyrtle', 217: 'bogiron',
+    95: 'wisplight', 154: 'bellbronze', 190: 'nightglass', 196: 'nightheart',
+    129: 'willow_draught', 160: 'halcyon', 131: 'ros_solis',
+    # 0.7: herbs, finds and the realm's own stuff
+    70: 'mugwort', 183: 'wormwood', 182: 'henbane', 288: 'poppy', 263: 'mistletoe', 277: 'fern_seed', 290: 'elderberries',
+    212: 'deceiver', 64: 'bog_oak', 202: 'hag_stone', 113: 'starcap', 168: 'golden_bough', 16: 'star_jelly',
+    123: 'carbuncle', 192: 'emerald',
+    177: 'wolf_tooth', 207: 'pelt', 294: 'dragons_blood', 289: 'grave_linen', 247: 'mimic_lock',
+    261: 'seed_mugwort', 228: 'seed_wormwood', 287: 'seed_poppy', 286: 'seed_henbane',
+    # 0.7: lost things
+    71: 'corn_dolly', 39: 'book_of_hours', 218: 'brass_key', 59: 'old_map', 87: 'astrolabe', 205: 'spyglass',
+    96: 'hazel_rod', 197: 'colours', 2: 'armillary',
+    # 0.7: the cauldron's new work
+    256: 'travellers_salve', 79: 'dream_pillow', 244: 'elder_rob', 156: 'hagstone_charm', 185: 'wolftooth_charm',
+    130: 'bitters', 149: 'poppy_syrup', 127: 'henbane_oil', 275: 'gruit', 166: 'glamour', 150: 'all_heal',
+    198: 'fernseed_charm', 237: 'dragon_ink', 141: 'witch_post', 246: 'mummia', 234: 'laudanum', 281: 'mantle',
+    242: 'star_wormwood', 3: 'carbuncle_lamp', 15: 'strongbox', 144: 'emerald_tablet', 0: 'quintessence',
+    219: 'homunculus', 139: 'seal', 240: 'elixir_vitae', 6: 'last_lamp', 248: 'keepers_keys',
 }
+# 0.7: characters from the pack's own character folders: (folder, index) -> (sprite name, world scale)
+PACK_CHARS = {
+    ('chars_people', 3): ('wyvil', 0.20), ('chars_people', 7): ('bess', 0.20), ('chars_people', 9): ('dyce', 0.20),
+    ('chars_people', 10): ('aud', 0.20), ('chars_people', 13): ('roger', 0.20), ('chars_people', 18): ('mabb', 0.20),
+    ('chars_people', 19): ('jory', 0.20), ('chars_people', 20): ('hild', 0.20), ('chars_people', 24): ('dunstan', 0.20),
+    ('chars_people', 25): ('barber', 0.20), ('chars_people', 26): ('scarlock', 0.20), ('chars_people', 27): ('owain', 0.20),
+    ('chars_people', 28): ('jenny', 0.20), ('chars_people', 31): ('grizzle', 0.17), ('chars_people', 32): ('ysmay', 0.20),
+    ('chars_creatures', 1): ('copyist', 0.20), ('chars_creatures', 2): ('barrow_king', 0.30), ('chars_creatures', 3): ('bog_oak', 0.25),
+    ('chars_creatures', 11): ('cinder', 0.27), ('chars_creatures', 12): ('flitter', 0.16), ('chars_creatures', 14): ('gaffer', 0.18),
+    ('chars_creatures', 19): ('grey_man', 0.27), ('chars_creatures', 21): ('asmodel', 0.18), ('chars_creatures', 23): ('quayle', 0.20),
+    ('chars_creatures', 25): ('winter_wolf', 0.20), ('chars_creatures', 26): ('elder_mother', 0.20), ('chars_creatures', 28): ('warden', 0.31),
+    ('chars_creatures', 32): ('gall', 0.18), ('chars_creatures', 35): ('night_hart', 0.24), ('chars_creatures', 43): ('platt', 0.20),
+    ('chars_creatures', 45): ('pudsey', 0.20), ('chars_creatures', 49): ('ferrars', 0.21), ('chars_creatures', 51): ('gurney', 0.21),
+    ('chars_creatures', 52): ('scrope', 0.20), ('chars_creatures', 53): ('homunculus', 0.14), ('chars_creatures', 56): ('wyrmling', 0.21),
+    ('chars_creatures', 59): ('greenteeth', 0.22), ('chars_creatures', 61): ('glass_hart', 0.23), ('chars_creatures', 63): ('mimic', 0.18),
+    ('chars_creatures', 65): ('shade', 0.21), ('chars_creatures', 68): ('carter', 0.20), ('chars_creatures', 70): ('diggory', 0.20),
+    ('chars_creatures', 73): ('mote', 0.13), ('chars_creatures', 74): ('lettice', 0.20), ('chars_creatures', 76): ('marten', 0.20),
+    ('chars_creatures', 80): ('agnes', 0.20), ('chars_creatures', 81): ('molly', 0.20), ('chars_creatures', 84): ('skyjelly', 0.20),
+    ('chars_creatures', 85): ('tom', 0.17), ('chars_creatures', 86): ('agas', 0.19), ('chars_creatures', 87): ('marjory', 0.19),
+    ('chars_creatures', 89): ('neeps', 0.13), ('chars_creatures', 90): ('dilly', 0.20), ('chars_creatures', 91): ('winding_sheet', 0.21),
+    ('chars_creatures', 99): ('florian', 0.13), ('chars_creatures', 100): ('knocker', 0.15),
+}
+# 0.7: world sprites made by recolouring another: name -> (source name, hue shift degrees, brightness)
+DERIVED = {'stump_bog': ('stump', 0, 0.35), 'mushroom_lilac': ('mushroom_pale', 270, 1.0)}
 # ground textures: name -> world index or rect, plus darkening
 TILES = {
     'grass': ('w', 127), 'grass_b': ('w', 126), 'dirt': ('w', 142), 'sand': ('w', 143),

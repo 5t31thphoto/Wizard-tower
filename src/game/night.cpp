@@ -54,8 +54,8 @@ int Game::defAt(int tx, int ty) const {
 
 int Game::upgradeCost(int d) const {
   const DefState &df = s.defs[d];
-  if (df.level >= DEF_MAX_LEVEL) return 0;
-  return (int)(DEFENCES[df.type].cost * (df.level == 1 ? 1.2f : 2.4f));
+  if (df.level >= defMaxLevel()) return 0;
+  return (int)(DEFENCES[df.type].cost * (df.level == 1 ? 1.2f : df.level == 2 ? 2.4f : 4.0f));
 }
 
 // ------------------------------------------------------------------ the way they come
@@ -193,7 +193,7 @@ void Game::planWaves() {
   for (int w = 0; w < waves; w++) {
     WavePlan &p = plan[w];
     memset(&p, 0, sizeof(p));
-    int total = clampi(5 + w * 2 + n, 5, 22);
+    int total = clampi(5 + w * 2 + n, 5, n > 20 ? clampi(22 + (n - 20) / 2, 22, 34) : 22);   // bigger waves after night 20
     for (int k = 0; k < 2; k++) {
       int pick = -1;
       for (int tries = 0; tries < 80 && pick < 0; tries++) {
@@ -213,7 +213,9 @@ void Game::planWaves() {
   }
   bossPending = -1;
   if ((n + 1) % 5 == 0) {
-    int b = clampi((n + 1) / 5 - 1, 0, 5), k = 0;
+    // the six in order, then round again (each time harder: creatures grow with the nights held)
+    int nb = 0; for (int i = 0; i < ENEMY_COUNT; i++) if (ENEMIES[i].boss) nb++;
+    int b = ((n + 1) / 5 - 1) % (nb ? nb : 1), k = 0;
     for (int i = 0; i < ENEMY_COUNT; i++) if (ENEMIES[i].boss) { if (k == b) { bossPending = i; break; } k++; }
     if (bossPending >= 0) plan[waves - 1].boss = true;
   }
@@ -221,6 +223,7 @@ void Game::planWaves() {
 
 void Game::startNight() {
   night = true;
+  wild = false; awayKind = AW_NONE;
   nightPhase = 0;
   wave = 0;
   spawnLeft = 0;
@@ -232,15 +235,15 @@ void Game::startNight() {
   memset(nightLoot, 0, sizeof(nightLoot));
   nightKills = nightGold = nightStolen = 0;
   breached = false;
-  keepMax = 150 + (s.research[RS_WALLS] ? 100 : 0) + s.level * 12;
+  keepMax = 150 + (s.research[RS_WALLS] ? 100 : 0) + (s.research[RS_CURTAIN] ? 150 : 0) + s.research[RS_R_WALLS] * 25 + s.level * 12;
   keepHp = keepMax;
-  wizMax = 40 + s.level * 6;
+  wizMax = 40 + s.level * 6 + (s.research[RS_NIGHTHEART] ? 50 : 0);
   wizHp = wizMax;
-  manaMax = 50 + (s.research[RS_MANA] ? 40 : 0) + s.level * 3;
+  manaMax = 50 + (s.research[RS_MANA] ? 40 : 0) + (s.research[RS_STARGLASS] ? 60 : 0) + s.level * 3 + (s.research[RS_NIGHTHEART] ? 40 : 0);
   mana = manaMax;
   essence = 30 + s.level * 6 + clampi(s.nights, 0, 10) * 4;
   for (int i = 0; i < SP_COUNT; i++) spellCd[i] = 0;
-  spellArmed = -1; targetEnemy = -1; familiarT = 0; downT = 0; placing = 0; selDef = -1;
+  spellArmed = -1; targetEnemy = -1; familiarT = 0; downT = 0; unseenT = 0; placing = 0; selDef = -1;
   nightSpeed = 1; barMode = 1;
   panel = P_NONE; pendingObj = -1; pendingVisitor = -1; actT = 0;
   enterMap(MAP_GROUNDS, KEEP_DOOR.x, KEEP_DOOR.y + 24);
@@ -248,10 +251,18 @@ void Game::startNight() {
   planWaves();
   buildT = 45;
   char b[48];
-  if (bossPending >= 0) snprintf(b, sizeof(b), "Night %d - something big stirs", s.nights + 1);
+  if (s.away.opening) {
+    // the Opening Night: seven waves, all six great creatures, no rest between
+    int ow = waves > 0 ? waves : 1;
+    for (int w = ow; w < 7; w++) plan[w] = plan[w % ow];
+    waves = 7;
+    for (int w = 0; w < waves; w++) { plan[w].n[0] = (uint8_t)(16 + w * 2); plan[w].n[1] = (uint8_t)(10 + w); plan[w].boss = w >= 1; }
+    bossPending = -1;
+    snprintf(b, sizeof(b), "The Opening Night");
+  } else if (bossPending >= 0) snprintf(b, sizeof(b), "Night %d - something big stirs", s.nights + 1);
   else snprintf(b, sizeof(b), "Night %d falls", s.nights + 1);
   say(b);
-  toast("Ward the red path: traps on it, towers beside it.");
+  toast("Traps on the red path, towers beside it.");
   plat::sound(SND_NIGHT);
 }
 
@@ -268,6 +279,9 @@ void Game::startWave() {
   char b[32]; snprintf(b, sizeof(b), "Wave %d of %d", wave, waves);
   say(b);
   plat::sound(SND_BELL);
+  if (s.away.opening && p.boss) {
+    int k = 0; for (int i = 0; i < ENEMY_COUNT; i++) if (ENEMIES[i].boss) { if (k == wave - 2) bossPending = i; k++; }
+  }
   if (p.boss && bossPending >= 0) {
     spawnEnemy(bossPending, NIGHT_SPAWN[0].x, NIGHT_SPAWN[0].y);
     char b2[48]; snprintf(b2, sizeof(b2), "%s comes!", ENEMIES[bossPending].name);
@@ -277,17 +291,20 @@ void Game::startWave() {
   }
 }
 
-void Game::spawnEnemy(int def, float x, float y, bool small) {
-  for (auto &e : en) {
+int Game::spawnEnemy(int def, float x, float y, bool small) {
+  for (int k = 0; k < 64; k++) {
+    Enemy &e = en[k];
     if (e.alive) continue;
     e = Enemy();
     e.alive = true; e.def = (uint8_t)def; e.x = x; e.y = y; e.small = small;
-    float scale = 1.0f + s.nights * 0.07f + wave * 0.03f;
+    float scale = 1.0f + s.nights * 0.07f + (s.nights > 20 ? (s.nights - 20) * 0.10f : 0) + wave * 0.03f;   // steeper after night 20
     e.maxHp = e.hp = ENEMIES[def].hp * scale * (small ? 0.35f : 1.0f);
     e.abilT = 3 + rng.f01() * 3;
     s.seen[def >> 3] |= 1 << (def & 7);
-    return;
+    e.homeX = e.goX = x; e.homeY = e.goY = y; e.aggro = wild; e.slot = -1;   // by day they keep near home
+    return k;
   }
+  return -1;
 }
 
 void Game::hurtEnemy(int i, float dmg, bool trap) {
@@ -295,6 +312,7 @@ void Game::hurtEnemy(int i, float dmg, bool trap) {
   if (!e.alive) return;
   const EnemyDef &d = ENEMIES[e.def];
   if (d.ability == EA_ARMOR && trap) dmg *= 0.5f;
+  if (trap && s.research[RS_BOGFORGE]) dmg *= 1.33f;
   e.hp -= dmg;
   e.flash = 0.12f;
   if (dmg >= 1.5f) {
@@ -307,6 +325,13 @@ void Game::hurtEnemy(int i, float dmg, bool trap) {
   plat::sound(SND_HIT);
   addFx(FX_BURST, e.x, e.y - 8, d.boss ? 0xFD20 : 0xC618, nullptr, d.boss ? 1.2f : 0.45f);
   if (targetEnemy == i) targetEnemy = -1;
+  if (wild) {   // by day: no essence; the fen's and the mid-realm's own loot
+    if (d.ability == EA_SPLIT && !e.small) {
+      for (int k = 0; k < 2; k++) { int c = spawnEnemy(e.def, e.x - 6 + k * 12, e.y, true); if (c >= 0) { en[c].aggro = true; en[c].homeX = e.homeX; en[c].homeY = e.homeY; } }
+    }
+    wildKill(i);
+    return;
+  }
   int ess = e.small ? 1 : 1 + d.tier + (d.boss ? 30 : 0);
   essence += ess;
   char eb[8]; snprintf(eb, sizeof(eb), "+%d", ess);
@@ -315,10 +340,12 @@ void Game::hurtEnemy(int i, float dmg, bool trap) {
   // loot
   int gold = (e.small ? 0 : rng.range(1, 2 + d.tier * 2)) + (d.boss ? 60 + d.tier * 40 : 0) + e.carryGold;
   if (gold) for (auto &p : pk) if (!p.alive) { p = Pickup(); p.alive = true; p.x = e.x; p.y = e.y; p.gold = (int16_t)gold; p.t = 0; break; }
-  if (d.drop && rng.chance(e.small ? d.dropChance * 0.3f : d.dropChance)) {
+  float dropK = s.research[RS_OSSUARY] ? 2.0f : 1.0f;
+  if (d.drop && rng.chance(fminf(1.0f, (e.small ? d.dropChance * 0.3f : d.dropChance) * dropK))) {
     for (auto &p : pk) if (!p.alive) { p = Pickup(); p.alive = true; p.x = e.x + 8; p.y = e.y - 2; p.item = d.drop; p.n = 1; p.t = 0; break; }
   }
   if (d.boss) {
+    { int k = 0; for (int q = 0; q < ENEMY_COUNT && q != e.def; q++) if (ENEMIES[q].boss) k++; s.away.bossesBeaten |= (uint8_t)(1 << (k & 7)); }
     s.inv[d.drop] += 1; nightLoot[d.drop]++; learn(d.drop);
     char b2[48]; snprintf(b2, sizeof(b2), "%s is defeated!", d.name);
     say(b2);
@@ -328,8 +355,8 @@ void Game::hurtEnemy(int i, float dmg, bool trap) {
 }
 
 void Game::castSpell(int sp, float wx, float wy) {
-  if (spellCd[sp] > 0 || mana < SPELLS[sp].mana) { plat::sound(SND_FAIL); return; }
-  mana -= SPELLS[sp].mana;
+  if (spellCd[sp] > 0 || mana < spellCost(sp)) { plat::sound(SND_FAIL); return; }
+  mana -= spellCost(sp);
   spellCd[sp] = SPELLS[sp].cooldown;
   plat::sound(SND_SPELL);
   float pw = 1.0f + s.level * 0.08f;
@@ -371,13 +398,6 @@ void Game::castSpell(int sp, float wx, float wy) {
   }
 }
 
-static void woundWizard(Game &g, float dmg) {
-  if (g.downT > 0) return;
-  g.wizHp -= dmg;
-  plat::sound(SND_HURT);
-  if (g.wizHp <= 0) { g.wizHp = 0; g.downT = 6; g.wiz.moving = false; g.say("The wizard is down!"); }
-}
-
 // ------------------------------------------------------------------ the night's frame
 void Game::updateNight(float dt) {
   Map &m = maps[MAP_GROUNDS];
@@ -394,7 +414,8 @@ void Game::updateNight(float dt) {
   float ty = clampf(wiz.y - SCR_H / 2 - 8, -18, (float)m.h * TILE - SCR_H + 24);
   float k = clampf(dt * 5, 0, 1);
   camX += (tx - camX) * k; camY += (ty - camY) * k;
-  mana = clampf(mana + dt * (3 + (s.research[RS_MANA] ? 2 : 0)), 0, manaMax);
+  mana = clampf(mana + dt * manaRegen(), 0, manaMax);
+  if (unseenT > 0) unseenT -= dt;
   if (downT <= 0 && nearestEnemy(wiz.x, wiz.y, 40) < 0) wizHp = fminf(wizMax, wizHp + dt * 3);
   for (int i = 0; i < SP_COUNT; i++) if (spellCd[i] > 0) spellCd[i] -= dt;
   for (auto &f : fx) if (f.alive) { f.t += dt; if (f.t >= f.life) f.alive = false; }
@@ -429,7 +450,7 @@ void Game::updateNight(float dt) {
         char b[40]; snprintf(b, sizeof(b), "Wave cleared! +%d essence", bonus);
         toast(b);
         plat::sound(SND_COIN);
-        nightPhase = 0; buildT = 20; barMode = 1;
+        nightPhase = 0; buildT = s.away.opening ? 4 : 20; barMode = 1;
       }
     }
   }
@@ -460,8 +481,7 @@ void Game::updateNight(float dt) {
         for (auto &o : en) if (o.alive && dist2(o.x, o.y, e.x, e.y) < 60 * 60) o.hp = fminf(o.maxHp, o.hp + 10);
         addFx(FX_RING, e.x, e.y - 8, 0x87F0, nullptr, 0.5f);
       } else if (d.ability == EA_SUMMON) {
-        int bat = -1;
-        for (int q = 0; q < ENEMY_COUNT; q++) if (ENEMIES[q].sprite == SPR_CH_BAT_IMP) bat = q;
+        int bat = summonFor(e.def);
         if (bat >= 0) { spawnEnemy(bat, e.x - 10, e.y, true); spawnEnemy(bat, e.x + 10, e.y, true); }
       } else if (d.ability == EA_REGEN && d.boss) {
         spawnEnemy(10, e.x + rng.range(-20, 20), e.y + 10, true);   // the colossus sheds brambles
@@ -470,27 +490,27 @@ void Game::updateNight(float dt) {
         int best = -1; float bd = 120 * 120;
         for (int q = 0; q < s.nDefs; q++) { float dd2 = dist2(defX(s.defs[q]), defY(s.defs[q]), e.x, e.y); if (dd2 < bd) { bd = dd2; best = q; } }
         if (best >= 0) { defRt[best].frozenT = 5; addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, defX(s.defs[best]), defY(s.defs[best]) - 10); }
-        if (dist2(e.x, e.y, wiz.x, wiz.y) < 160 * 160) { addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, wiz.x, wiz.y - 10); woundWizard(*this, 10); }
+        if (dist2(e.x, e.y, wiz.x, wiz.y) < 160 * 160) { addFx(FX_BOLT_LINE, e.x, e.y - 30, 0xF800, nullptr, 0.5f, wiz.x, wiz.y - 10); woundWizard(10); }
       } else if (d.ability == EA_FREEZE) {
         for (int q = 0; q < s.nDefs; q++) if (dist2(defX(s.defs[q]), defY(s.defs[q]), e.x, e.y) < 60 * 60) defRt[q].frozenT = 4;
         addFx(FX_RING, e.x, e.y - 8, 0xBFFF, nullptr, 0.6f);
       }
     }
     // ranged creatures pelt the wizard as they pass
-    if (d.ability == EA_RANGED && downT <= 0 && e.rangedT <= 0 && dist2(e.x, e.y, wiz.x, wiz.y) < 80 * 80) {
+    if (d.ability == EA_RANGED && !hiddenFromFoes() && e.rangedT <= 0 && dist2(e.x, e.y, wiz.x, wiz.y) < 80 * 80) {
       shoot(e.x, e.y - 12, wiz.x, wiz.y - 10, 110, d.dmg, 1, true);
       e.rangedT = 1.5f;
     }
     // the wizard blocks up to three at a time; they stop to fight him
     float dw2 = dist2(e.x, e.y, wiz.x, wiz.y);
     bool melee = d.ability != EA_RANGED && d.ability != EA_THIEF && d.ability != EA_FLY && !e.fleeing;
-    if (e.engaged && (downT > 0 || dw2 > 22 * 22)) e.engaged = false;
-    if (!e.engaged && melee && downT <= 0 && dw2 < 14 * 14 && engagedN < 3) { e.engaged = true; engagedN++; }
+    if (e.engaged && (hiddenFromFoes() || dw2 > 22 * 22)) e.engaged = false;
+    if (!e.engaged && melee && !hiddenFromFoes() && dw2 < 14 * 14 && engagedN < 3) { e.engaged = true; engagedN++; }
     if (e.engaged) {
       if (e.atkT <= 0) {
         e.atkT = 1.1f;
-        if (d.ability == EA_EXPLODE) { woundWizard(*this, d.dmg); addFx(FX_BURST, e.x, e.y, 0xFD20, nullptr, 0.6f); plat::sound(SND_BOOM); e.hp = 0.5f; hurtEnemy(i, 1, false); }
-        else woundWizard(*this, d.dmg * 0.6f);
+        if (d.ability == EA_EXPLODE) { woundWizard(d.dmg); addFx(FX_BURST, e.x, e.y, 0xFD20, nullptr, 0.6f); plat::sound(SND_BOOM); e.hp = 0.5f; hurtEnemy(i, 1, false); }
+        else woundWizard(d.dmg * 0.6f);
       }
       continue;
     }
@@ -639,6 +659,26 @@ void Game::updateNight(float dt) {
         rt.cool = rate; rt.fireT = 0.4f;
         break;
       }
+      case DF_LYCH: {
+        // flares when anything is near: everything in reach stands still for a moment
+        if (rt.cool > 0) break;
+        if (nearestEnemy(x, y - 8, range) < 0) break;
+        addFx(FX_RING, x, y - 14, 0x9FF3, nullptr, 0.7f, range);
+        for (int i = 0; i < 64; i++) if (en[i].alive && !ENEMIES[en[i].def].boss && dist2(en[i].x, en[i].y, x, y) < range * range) {
+          en[i].frozenT = fmaxf(en[i].frozenT, 0.9f + 0.25f * df.level); hurtEnemy(i, dd.dmg * mul, true);
+        }
+        rt.cool = rate; rt.fireT = 0.5f;
+        break;
+      }
+      case DF_SENTINEL: {
+        // the toughest thing in reach gets a heavy shot
+        if (rt.cool > 0) break;
+        int t = -1; float hp = -1;
+        for (int i = 0; i < 64; i++)
+          if (en[i].alive && dist2(en[i].x, en[i].y - 8, x, y - 16) < range * range && en[i].hp > hp) { t = i; hp = en[i].hp; }
+        if (t >= 0) { shoot(x, y - 26, en[t].x, en[t].y - 10, 260, dd.dmg * mul, 0, false, t); rt.cool = rate; rt.fireT = 0.2f; rt.target = (int16_t)t; plat::sound(SND_ZAP); }
+        break;
+      }
       default: break;
     }
   }
@@ -648,18 +688,40 @@ void Game::updateNight(float dt) {
     static float keepT = 0;
     keepT -= dt;
     if (keepT <= 0) {
-      int t = nearestEnemy(doorX, doorY - 20, 60);
-      if (t >= 0) { shoot(doorX, doorY - 30, en[t].x, en[t].y - 10, 170, 4 + s.level * 0.5f, 0, false, t); keepT = 1.4f; }
+      bool bell = s.research[RS_SANCTUS];
+      int t = nearestEnemy(doorX, doorY - 20, bell ? 100 : 60);
+      if (t >= 0) { shoot(doorX, doorY - 30, en[t].x, en[t].y - 10, 170, (4 + s.level * 0.5f) * (bell ? 2.5f : 1.0f), 0, false, t); keepT = bell ? 0.9f : 1.4f; }
       else keepT = 0.3f;
     }
   }
+  fightStep(dt);
+
+  if (keepHp <= 0 && !breached) {
+    breached = true;
+    keepHp = 0;
+    int lost = (int)s.gold / 4;
+    addGold(-lost);
+    nightStolen += lost;
+    say("The keep is breached!");
+    plat::sound(SND_BOOM);
+    for (auto &e : en) e.alive = false;
+    spawnLeft = 0; wave = waves; bossPending = -1;
+    nightPhase = 2;
+    endNight();
+  }
+}
+
+// The wizard's own fighting, at night and by day: bolts at the nearest creature (or the one you
+// tapped), loot drifting to him, the familiar, and everything in flight.
+void Game::fightStep(float dt) {
+  Map &m = maps[cur];
   // ---- the wizard fights ----
   if (downT <= 0) {
     boltT -= dt;
     if (boltT <= 0) {
       int t = (targetEnemy >= 0 && en[targetEnemy].alive && dist2(en[targetEnemy].x, en[targetEnemy].y, wiz.x, wiz.y) < 130 * 130) ? targetEnemy : nearestEnemy(wiz.x, wiz.y, 110);
       if (t >= 0) {
-        shoot(wiz.x + (wiz.flip ? -6 : 6), wiz.y - 22, en[t].x, en[t].y - 10, 200, 5 + s.level * 0.8f + (s.research[RS_BOLT] ? 5 : 0), 0, false, t);
+        shoot(wiz.x + (wiz.flip ? -6 : 6), wiz.y - 22, en[t].x, en[t].y - 10, 200, 5 + s.level * 0.8f + (s.research[RS_BOLT] ? 5 : 0) + s.research[RS_R_WAND] * 2, 0, false, t);
         boltT = 0.7f;
         if (!wiz.moving) wiz.flip = en[t].x < wiz.x;
         plat::sound(SND_ZAP);
@@ -674,7 +736,7 @@ void Game::updateNight(float dt) {
       if (d2 < 10 * 10) {
         p.alive = false;
         if (p.gold) { addGold(p.gold); nightGold += p.gold; plat::sound(SND_COIN); }
-        if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; learn(p.item); plat::sound(SND_PICK); }
+        if (p.item) { s.inv[p.item] += p.n; nightLoot[p.item] += p.n; learn(p.item); plat::sound(SND_PICK); if (!night) { char b[40]; snprintf(b, sizeof(b), "+%d %s", p.n, ITEMS[p.item].name); toast(b, ITEMS[p.item].sprite); } }
       }
     }
   }
@@ -699,7 +761,7 @@ void Game::updateNight(float dt) {
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
     if (p.hostile) {
-      if (downT <= 0 && dist2(p.x, p.y, wiz.x, wiz.y - 10) < 10 * 10) { woundWizard(*this, p.dmg); p.alive = false; continue; }
+      if (downT <= 0 && dist2(p.x, p.y, wiz.x, wiz.y - 10) < 10 * 10) { woundWizard(p.dmg); p.alive = false; continue; }
     } else if (p.kind == 2) {
       if (p.life <= 0) {
         addFx(FX_BURST, p.x, p.y, 0xFC00, nullptr, 0.6f);
@@ -716,19 +778,6 @@ void Game::updateNight(float dt) {
     if (p.life <= 0 || p.x < -40 || p.y < -40 || p.x > m.w * TILE + 40 || p.y > m.h * TILE + 40) p.alive = false;
   }
 
-  if (keepHp <= 0 && !breached) {
-    breached = true;
-    keepHp = 0;
-    int lost = (int)s.gold / 4;
-    addGold(-lost);
-    nightStolen += lost;
-    say("The keep is breached!");
-    plat::sound(SND_BOOM);
-    for (auto &e : en) e.alive = false;
-    spawnLeft = 0; wave = waves; bossPending = -1;
-    nightPhase = 2;
-    endNight();
-  }
 }
 
 void Game::endNight() {
@@ -741,6 +790,11 @@ void Game::endNight() {
   for (int q = 0; q < s.nDefs; q++) if (s.defs[q].type == DF_BARRICADE) s.defs[q].hp = (int16_t)(DEFENCES[DF_BARRICADE].hp * s.defs[q].level);
   s.nights++;
   if (!breached) addRenown(8 + s.nights * 2);
+  if (s.away.opening) {
+    s.away.opening = 0;
+    if (!breached) { s.away.realmOpen = 1; say("The way through is open"); addRenown(150); }
+    else toast("The way stayed shut. It will take another Black Mirror.");
+  }
   if (s.brewItem) { s.brewDay = s.day; s.brewMin = 0; }   // brews finish overnight
   placing = 0; spellArmed = -1; selDef = -1;
   panel = P_SUMMARY;

@@ -28,9 +28,9 @@ for name, caption in SHOTS:
 html = open(PAGE).read()
 block = '<!-- screens:start -->\n  <section class="shots">\n' + '\n'.join(figs) + '\n  </section>\n  <!-- screens:end -->'
 html = re.sub(r'<!-- screens:start -->.*?<!-- screens:end -->', lambda m: block, html, flags=re.S)
-# the SD card files: the CI zips sd/wizkeep into site/sd/wizards-keep-sd-card.zip next to the page
-sd = ('<!-- sd:start -->\n    <a class="btn btn-secondary" href="sd/wizards-keep-sd-card.zip" '
-      'download="wizards-keep-sd-card.zip">Download SD Card Files</a>\n    <!-- sd:end -->')
+# the SD card file: the CI copies sd/wizkeep/sprites.z next to the page, like the firmware
+sd = ('<!-- sd:start -->\n    <a class="btn btn-secondary" href="sd/wizkeep/sprites.z" '
+      'download="sprites.z">Download SD Card File</a>\n    <!-- sd:end -->')
 html = re.sub(r'<!-- sd:start -->.*?<!-- sd:end -->', lambda m: sd, html, flags=re.S)
 open(PAGE, 'w').write(html)
 print('website/index.html:', len(html) // 1024, 'KB')

@@ -18,11 +18,26 @@ FONTB = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 
 # object kinds (src/game/world.h)
 K = dict(DECOR=0, NODE=1, PLOT=2, DOOR=3, EXIT=4, SHELF=5, CAULDRON=6, COUNTER=7, BED=8, BOOKCASE=9,
-         WELL=10, PORTAL=11, BRAMBLE=12, SIGN=13, MARKET=14, GREENHOUSE=15)
+         WELL=10, PORTAL=11, BRAMBLE=12, SIGN=13, MARKET=14, GREENHOUSE=15, LOG=16, NPC=17, RIFT=18, CACHE=19,
+         GLIMMER=20, WAYSTONE=21)
 # panels (src/game/game.h)
-P = dict(BAG=2, BREW=3, SHELF=4, PLANT=5, RESEARCH=6, JOURNAL=7, DIALOG=8, SUMMARY=9, CONFIRM=10, TOWER=13, MARKET=14)
+P = dict(BAG=2, BREW=3, SHELF=4, PLANT=5, RESEARCH=6, JOURNAL=7, DIALOG=8, SUMMARY=9, CONFIRM=10, TOWER=13, MARKET=14, LOG=15,
+         BARTER=16, REALM=17)
 
 BEGIN = ['tap 160 177', 'wait 0.6']
+
+# which NODES entries are in which zone (src/game/data.cpp): the river's and fen's finds carry their NODES index
+def _node_zones():
+    src = open(os.path.join(ROOT, 'src', 'game', 'data.cpp')).read()
+    block = src[src.index('const NodeDef NODES[] = {'):]
+    block = block[:block.index('};')]
+    zones = {}
+    for i, m in enumerate(re.finditer(r'\{"[^"]+", SPR_\w+, IT_\w+, \d+, \d+, IT_\w+, [\d.]+f?, (\d+),', block)):
+        zones.setdefault(int(m.group(1)), []).append(i)
+    return zones
+NODE_ZONE = _node_zones()
+RIVER_NOTE = 'River finds: white willow, watermint, mussel beds (pearls), the kingfisher bank.'
+FEN_NOTE = 'Fen finds: sundew, bog myrtle, bog iron.'
 
 
 def font(size, bold=False):
@@ -239,11 +254,16 @@ SCREENS = [
         (('ui', 40, 80), 'Your seeds with counts; the small number is days to grow. Tap to plant.'),
         (('ui', 160, 49), 'Water every day (tap the plot, use the well, or let it rain).')]),
     ('12_research', 'The bookcase: research', BEGIN + ['cheat gold 300', 'cheat all 4', 'cheat panel 6', 'wait 0.1'], [
-        (('ui', 100, 48), 'A topic and what it does.'),
-        (('ui', 60, 70), 'Cost: gold and an item, with what you have (red when short).'),
-        (('ui', 274, 64), 'Study: applies at once.'),
-        (('ui', 100, 196), 'Locked topics say why (a renown level or an earlier topic).'),
-        (('ui', 60, 224), 'Pages.')]),
+        (('ui', 100, 48), 'A study and what it does (three to a page; what you can study now comes first).'),
+        (('ui', 60, 81), 'Cost: gold and an item, with what you have (red when short).'),
+        (('ui', 270, 69), 'Study: applies at once.'),
+        (('ui', 100, 189), 'Locked studies say why (a renown level or an earlier study). Finished ones go to the end.'),
+        (('ui', 60, 222), 'Pages.')]),
+    ('12b_research_late', 'The bookcase later on (level 14)', BEGIN + ['cheat level 14', 'cheat gold 3000', 'cheat all 6', 'cheat research 0', 'cheat research 13',
+                                                               'cheat research 11', 'cheat research 12', 'cheat panel 6', 'wait 0.1'], [
+        (('ui', 100, 48), 'New in 0.5: nine more studies (level 3 to 17), among them the spawn logs, the barrow road and a fourth defence level.'),
+        (('ui', 150, 160), 'From level 12, three studies you can keep taking (Refine the Wand, Thicken the Walls, Spread Your Name): each rank costs more. The bookcase never runs dry.'),
+        (('ui', 60, 222), 'Pages.')]),
     ('13_journal_quests', 'Journal: quests', BEGIN + ['cheat quest 1', 'cheat quest 2', 'cheat panel 7', 'wait 0.1'], [
         (('ui', 200, 31), 'Tabs: Quests, Grimoire, Folk, Night.'),
         (('ui', 100, 50), 'Active quests: what to bring, how many you have, days left. Done and failed ones are listed too.'),
@@ -263,6 +283,19 @@ SCREENS = [
     ('16_market', 'The market stall', BEGIN + ['cheat gold 120', 'cheat level 3', 'cheat panel 14', 'wait 0.1'], [
         (('ui', 50, 76), 'Goods: icon, how many you have, price. Tap to buy one.'),
         (('ui', 200, 196), 'Higher-level goods show the renown level they need.')]),
+    ('16b_market_late', 'The market stall, second page (level 12)', BEGIN + ['cheat gold 400', 'cheat level 12', 'cheat panel 14', 'wait 0.1', 'tap 105 224', 'wait 0.1'], [
+        (('ui', 50, 70), 'Later stock: wolfsbane and hellebore seed, earthstars and elf cups (levels 10-11). Mushrooms, mandrake and St John\'s wort are on the first page.'),
+        (('ui', 70, 222), 'Pages: 25 goods in all.')]),
+    ('17b_spawn_logs', 'The spawn logs by the garden', BEGIN + ['cheat research 13', 'cheat research 14', 'cheat log 0 4 0', 'cheat log 1 0 2', 'cheat log 2 3 0',
+                                                             'cheat map 0', 'cheat wizat 440 330', 'wait 1.5'], [
+        (('kind', K['LOG'], 0), 'A log that is ready: the mushroom is up and a sparkle shows. Tap to pick 2-4; it fruits again in 2-3 days on its own.'),
+        (('kind', K['LOG'], 1), 'A log still growing: a sprout. Tap to see how long, or to start it again with another mushroom.'),
+        (('kind', K['LOG'], 4), 'A bare log: tap to rub a mushroom into it (uses one).'),
+        (('wiz',), 'Three logs with The Spawn Logs (level 3); six, and a bigger crop, with The Mushroom Cellar (level 9).')]),
+    ('17c_log_panel', 'A spawn log: choosing a mushroom', BEGIN + ['cheat research 13', 'cheat all 2', 'cheat log 0 1 2', 'cheat panel 15', 'wait 0.1'], [
+        (('ui', 120, 54), 'What is growing on it and when it is ready.'),
+        (('ui', 40, 100), 'Mushrooms you have that grow on a log (fly agaric, inkcap, foxfire, dreaming bolete, earthstar, scarlet elf cup); the small number is days to fruit.'),
+        (('ui', 160, 178), 'Picking one replaces what was growing.')]),
     ('17_grounds', 'The grounds by day', BEGIN + ['cheat map 0', 'wait 1.2'], [
         (('kind', K['DOOR']), 'The tower door: into the shop.'),
         (('kind', K['WELL']), 'The well: waters every plot that needs it.'),
@@ -275,6 +308,11 @@ SCREENS = [
         (('kind', K['NODE'], 1), 'A find that is ready: twinkling sparkle above it.'),
         (('kind', K['BRAMBLE'], 0), 'The bramble wall to the deep wood (research opens it).'),
         (('ui', 28, 231), 'Where you are.')]),
+    ('18b_barrow', 'The barrow downs (level 10, The Barrow Road)', BEGIN + ['cheat research 11', 'cheat research 12', 'cheat research 16', 'cheat map 2',
+                                                                     'cheat wizat 140 250', 'wait 1.5'], [
+        (('wiz',), 'The fourth zone, west of the crystal hollow: dead trees, standing stones, the old mounds.'),
+        (('ui', 160, 60), 'Its finds: earthstars, scarlet elf cups, wolfsbane, black hellebore, barrow yew, barrow stones (elf-shot), and fallen stars (star-iron, sometimes draconite; slow to come back).'),
+        (('ui', 160, 200), 'Every zone deals its kinds out evenly: at least two spots of each.')]),
     ('19_defence_day', 'A defence by day', BEGIN + ['cheat gold 200', 'cheat adddef 2 14 15', 'cheat map 0', 'wait 1', 'cheat seldef 0', 'wait 0.1'], [
         (('ui', 60, 34), 'The defence, its level pips, what it does.'),
         (('ui', 150, 68), 'Its numbers: damage, reach, rate.'),
@@ -287,6 +325,48 @@ SCREENS = [
     ('21_dusk', 'Dusk on the grounds', BEGIN + ['cheat map 0', 'cheat minute 1100', 'wait 1'], [
         (('ui', 46, 9), 'The clock bar turns orange at dusk.'),
         (('ui', 160, 120), 'The light warms and reddens from 16:30; lamps start to glow.')]),
+    # ---- the river, the fen, the mid-realm (0.6) ----
+    ('29_river', 'The river (west road, level 4)', BEGIN + ['cheat level 6', 'cheat minute 540', 'cheat away 1', 'cheat wizat 300 300', 'wait 1.5'], [
+        (('wiz',), 'The road from the keep comes in on the east edge (walk off it to go back). The jetty runs out into the river.'),
+        (('ui', 70, 120), 'The river. The far bank is the village side: nobody crosses it from here.'),
+        (('kind', K['NPC']), 'Ambrose, the hermit of the ford, by his cottage: tap to talk.'),
+        (('ui', 300, 210), 'Bag and Journal as usual: no fighting here.')]),
+    ('29b_ferry', 'The ferry, out on the river', BEGIN + ['cheat level 6', 'cheat minute 600', 'cheat away 1', 'cheat wizat 260 286', 'wait 0.6', 'cheat ferry 0', 'wait 0.1'], [
+        (('ui', 70, 175), 'Wat the ferryman poling villagers up and down the river. He works most days between 8:00 and 17:30, ties up on the far side in between, and never lands this side.'),
+        (('ui', 150, 120), 'Tap the boat to shout across: gossip, and now and then a parcel thrown over from the village (once a day).')]),
+    ('30_hermit', 'Ambrose, hermit of the ford', BEGIN + ['cheat level 6', 'cheat away 1', 'cheat hermit 0', 'wait 0.2'], [
+        (('ui', 150, 216), 'Barter: three swaps a day, no coin.'),
+        (('ui', 214, 216), 'Any news?: one rumour a day: the next boss night, finds you\'re short of, who is coming to the shop, the fen, the portal.'),
+        (('ui', 276, 216), 'Any work?: a rotating errand (bring N of something in 3-5 days for gold and renown). From level 12 his first errand opens the fen.')]),
+    ('30b_barter', 'Bartering with the Hermit', BEGIN + ['cheat level 12', 'cheat all 6', 'cheat away 1', 'cheat hermit 14', 'wait 0.1'], [
+        (('ui', 80, 96), 'What he wants, how many, and how many you have.'),
+        (('ui', 200, 96), 'What he gives: rarer things, better as your level rises (moonstone, pearls, seeds, elf-shot, later star-iron and nightglass).'),
+        (('ui', 278, 94), 'Swap: once each per day; new offers tomorrow.')]),
+    ('30c_errand', 'The Hermit\'s errand', BEGIN + ['cheat level 8', 'cheat away 1', 'cheat hermit 16', 'wait 0.1'], [
+        (('ui', 190, 150), 'The errand: what, how many and by when. It shows in the journal\'s Quests tab while you work on it, and lapses if late.'),
+        (('ui', 131, 216), 'Take it on.')]),
+    ('31_fen', 'The fen (east road; opened by the Hermit\'s lanterns)', BEGIN + ['cheat level 14', 'cheat spells 15', 'cheat all 2', 'cheat away 2', 'wait 2'], [
+        (('ui', 40, 26), 'Health and mana: by day in the fen the wizard fights with his staff and spells.'),
+        (('ui', 200, 26), 'Where you are.'),
+        (('ui', 80, 221), 'Spells and quick potions, the same as at night. Tap a spell, then a spot (fire, lightning); frost and the familiar cast at once.'),
+        (('ui', 296, 221), 'Bag.'),
+        (('ui', 160, 120), 'Causeways over the bog; pools are water and can\'t be walked. Creatures keep near home until you come close, then chase; they give up if you run far enough. Beaten ones stay beaten until tomorrow.'),
+        (('ui', 12, 140), 'Walk off the west edge to go home. If the wizard falls here he wakes at this edge an hour later, none the worse.')]),
+    ('32_realm_start', 'The portal: choosing where to begin', BEGIN + ['cheat level 22', 'cheat away 3 12', 'cheat panel 17', 'wait 0.1'], [
+        (('ui', 160, 70), 'Deepest depth reached. One trip a day; inside, the clock stands still.'),
+        (('ui', 120, 124), 'Waystones: begin at depth 1, or at any 5n+1 you have reached.')]),
+    ('33_realm', 'The Mid-Realm, depth 1', BEGIN + ['cheat level 20', 'cheat spells 15', 'cheat away 3 1', 'wait 3.5'], [
+        (('kind', K['WAYSTONE']), 'A waystone: depths 1, 6, 11... you can start from next time.'),
+        (('ui', 200, 26), 'The depth.'),
+        (('ui', 282, 30), 'Portal out: back to the keep at once, with everything found.'),
+        (('ui', 160, 150), 'Every depth is a new map: paths through the nothing, caches to open, night creatures to hunt, and the way down (an arch) at the far end. Deeper is harder and richer.'),
+        (('ui', 80, 221), 'Spells and potions.')]),
+    ('33b_realm_guardian', 'A guardian depth (every fifth)', BEGIN + ['cheat level 22', 'cheat spells 15', 'cheat away 3 5', 'wait 3.5'], [
+        (('ui', 160, 52), 'The guardian (the great creatures, in turn): the way down is sealed while it stands. Beating one drops a Heart of Night.')]),
+    ('34_realm_fall', 'Falling in the Mid-Realm', BEGIN + ['cheat level 20', 'cheat away 3 4', 'cheat wizhp 0', 'wait 0.3'], [
+        (('ui', 160, 60), 'Thrown out through the portal.'),
+        (('ui', 160, 110), 'Half of everything found this trip (rounded up) and half the gold are left in a glimmer at that depth. Go back to it next trip to take it all back; fall again first and it is gone.'),
+        (('ui', 160, 200), 'Onward: you are on the grounds by the portal; the day carries on where it stopped.')]),
     # ---- night ----
     ('22_night_build', 'Night: the build phase', BEGIN + ['cheat night 0', 'wait 2.6'], [
         (('ui', 40, 9), 'Night number.'),
@@ -300,6 +380,9 @@ SCREENS = [
         (('ui', 300, 46), 'Speed x1 / x2.'),
         (('world', 320, 300), 'The red dots: the route the creatures will walk.'),
         (('ui', 24, 221), 'Build bar: each defence with its essence cost, "free" plus a count if you have its charm, or the renown level that unlocks it.'),
+        (('ui', 296, 221), 'Switch to spells.')]),
+    ('22b_night_build_late', 'Night: the build bar later on (level 14, all eight defences)', BEGIN + ['cheat level 14', 'cheat night 0', 'wait 2.6'], [
+        (('ui', 160, 221), 'Eight defences share the bar. New in 0.5: Lych Lantern (level 11: flares and freezes everything near it for a moment) and Barrow Sentinel (level 13: long reach, heavy shots at the toughest thing in range).'),
         (('ui', 296, 221), 'Switch to spells.')]),
     ('23_night_placing', 'Night: placing a Hermetic Ward', BEGIN + ['cheat night 0', 'wait 2.6', 'tap 113 221', 'wait 0.1'], [
         (('ui', 113, 221), 'The chosen defence (purple).'),
@@ -345,7 +428,7 @@ def maps(tmp):
     """Whole maps with footnotes."""
     out = []
     # day maps
-    script = BEGIN + ['mapshot 0 map_grounds', 'mapshot 1 map_shop', 'mapshot 2 map_forest']
+    script = BEGIN + ['cheat research 13', 'cheat research 14', 'mapshot 0 map_grounds', 'mapshot 1 map_shop', 'mapshot 2 map_forest']
     sp = os.path.join(tmp, 'maps.in')
     open(sp, 'w').write('\n'.join(script) + '\n')
     subprocess.run([HOST, sp, tmp, os.path.join(tmp, 'maps.save')], check=True, stdout=subprocess.DEVNULL)
@@ -369,7 +452,8 @@ def maps(tmp):
         k = o['kind']
         if k == 'def':
             names = ['Blackthorn Snare (trap, on the route)', 'Kenaz Rune (trap, on the route)', 'Hermetic Ward (tower, beside the route)',
-                     'Rime Shard (tower)', 'Rowan Palisade (on the route: they go round or smash it)', 'Puffball Censer (tower)']
+                     'Rime Shard (tower)', 'Rowan Palisade (on the route: they go round or smash it)', 'Puffball Censer (tower)',
+                     'Lych Lantern (tower: freezes)', 'Barrow Sentinel (tower: long reach)']
             return names[o['type']]
         s = o['spr']
         if k == K['DOOR']: return 'Tower door: into the shop. Also the creatures\' goal at night.'
@@ -380,18 +464,30 @@ def maps(tmp):
         if k == K['SIGN']: return 'Sign by the road.'
         if k == K['PORTAL']: return 'The old portal: night gate 1 (the creatures appear in front of it).'
         if k == K['EXIT']:
-            return {0: 'Trail into the forest (walk off the west edge).', 1: 'Shop door: out to the grounds.', 2: 'Back to the grounds (east edge).'}[mapid]
+            if mapid == 0 and o['a'] == 3:
+                return 'Road ends: west to the river (level 4), east to the fen (once the Hermit opens it).'
+            return {0: 'Trail into the forest (walk off the west edge).', 1: 'Shop door: out to the grounds.',
+                    2: 'Back to the grounds (east edge).', 3: 'The way back to the keep.'}[mapid]
         if k == K['SHELF']: return 'Shelves (3 at first; 5 and 6 with research/quests).'
         if k == K['CAULDRON']: return 'Cauldron: brew and experiment.'
         if k == K['COUNTER']: return 'Counter: customers queue in front, the wizard serves from behind.'
         if k == K['BED']: return 'Bed: after noon, rest until nightfall.'
         if k == K['BOOKCASE']: return 'Bookcase: research.'
         if k == K['NODE']:
-            return ['Finds in the near wood (sage, twigs, caps, berries, apples, logs...).',
-                    'Finds in the deep wood (night berries, violet caps, mandrake, moonflowers...).',
-                    'Finds in the crystal hollow (quartz, amethyst, moonstone, frost...).'][max(0, min(2, o['a']))]
+            return ['Finds at the forest edge (rowan, oak, vervain, fly agaric, inkcap, haws, apples, myrtle).',
+                    'Finds in the deep wood (foxfire, boletes, belladonna, moonwort, mandrake, rock crystal, amber).',
+                    'Finds in the crystal hollow (amethyst, moonstone, rimestone, St John\'s wort, salamander lilies).',
+                    'Finds in the barrow downs (earthstar, elf cup, wolfsbane, hellebore, yew, elf-shot, fallen stars).'][max(0, min(3, o['a']))] if mapid == 2 else \
+                   (RIVER_NOTE if o['a'] in NODE_ZONE.get(4, ()) else FEN_NOTE)
+        if k == K['LOG']: return 'Spawn logs: grow mushrooms (The Spawn Logs / The Mushroom Cellar).'
+        if k == K['NPC']: return 'Ambrose, the hermit of the ford: barter, news, errands.'
+        if k == K['RIFT']: return 'The way down to the next depth (sealed while a guardian stands).'
+        if k == K['CACHE']: return 'A cache: rare things and gold, richer deeper down.'
+        if k == K['WAYSTONE']: return 'Waystone: you can begin here next trip.'
+        if mapid == 3 and k == K['EXIT']: return 'The way back to the keep.'
         if k == K['BRAMBLE']:
-            return 'Bramble wall: opens with "Path to the deep wood".' if o['a'] == 1 else 'Crystal wall: opens with "Path to the crystal hollow".'
+            return {1: 'Bramble wall: opens with The Briar Path.', 2: 'Crystal wall: opens with The Crystal Road.',
+                    3: 'Dead wood and stones: opens with The Barrow Road.'}.get(o['a'], 'Wall.')
         if s == 'b_tower': return 'The keep (tower). Solid; the door is at its foot.'
         if s == 'w_pond': return 'Pond in a forest glade.'
         return None
@@ -432,10 +528,20 @@ def maps(tmp):
         (('world', 320, 210), 'The keep door: anything reaching it costs the keep health.'),
         (('world', 250, 352), 'Red dots: the route they will walk (shown while building).')], 2)
     mark_map('map_shop', 1, 'The shop (inside the tower)', [], 3)
+    script = BEGIN + ['cheat level 12', 'cheat away 1', 'mapshot 3 map_river', 'cheat away 2', 'mapshot 3 map_fen', 'cheat away 3 7', 'mapshot 3 map_realm']
+    open(sp, 'w').write('\n'.join(script) + '\n')
+    subprocess.run([HOST, sp, tmp, os.path.join(tmp, 'maps3.save')], check=True, stdout=subprocess.DEVNULL)
+    mark_map('map_river', 3, 'The river (whole map)', [
+        (('world', 184, 300), 'The ferry\'s lane (the boat itself is drawn when you\'re there).'),
+        (('world', 60, 280), 'The far bank: the village road and jetty.')], 2)
+    mark_map('map_fen', 3, 'The fen (whole map; the causeway from the west edge to the drowned church)', [
+        (('world', 690, 250), 'The drowned church: walls in the water, the bell tower\'s stump on its island.')], 2)
+    mark_map('map_realm', 3, 'The Mid-Realm, one depth (each is generated fresh)', [], 2)
     mark_map('map_forest', 2, 'The forest (whole map; entry on the east edge)', [
-        (('world', 700, 250), 'The near wood: open from the start.'),
-        (('world', 360, 250), 'The deep wood: behind the brambles.'),
-        (('world', 110, 250), 'The crystal hollow: behind the crystals.')], 2)
+        (('world', 880, 250), 'The forest edge: open from the start.'),
+        (('world', 610, 250), 'The deep wood: behind the brambles (The Briar Path, or the Fairy Ring quest).'),
+        (('world', 370, 250), 'The crystal hollow: behind the crystals (The Crystal Road).'),
+        (('world', 120, 250), 'The barrow downs: behind the dead wood (The Barrow Road, level 10).')], 2)
     return out
 
 

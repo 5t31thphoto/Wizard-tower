@@ -155,12 +155,18 @@ Each visitor: **hello** is said on arrival at the counter; **ask** follows it fo
 
 - hello: "Seeds! From the far side of the hedge! Ears up, wizard!"
 
+
+## Tier 2: the uncanny
+
 **Reynard**, Fox of fortune: request wants 1 x Jovial Elixir
 
 - hello: "A fox makes his own luck. Tonight he'd like a little help."
 - ask: "One jovial elixir. There's a card game. There's a goose."
 - thanks: "The goose won't know what hit it."
 - sorry: "Then I'll cheat the honest way."
+
+
+## Tier 1: travellers and forest folk
 
 **Grumph**, Toad merchant: buyer (favourite: Caput Mortuum)
 
@@ -487,7 +493,7 @@ Each visitor: **hello** is said on arrival at the counter; **ask** follows it fo
 - sorry: "Then I'll eat a hedge on the way home."
 
 
-## Tier 5: from beyond
+## Tier 5: from beyond (and the barrow road)
 
 **The Last Regular**, Familiar stranger: request wants 1 x Aurum Potabile
 
@@ -520,6 +526,135 @@ Each visitor: **hello** is said on arrival at the counter; **ask** follows it fo
 - ask: "TWO PIECES OF STAR-IRON. FOR THE JOURNEY HOME."
 - thanks: "WE WILL TELL THE STARS OF YOU. THEY WILL BE POLITE."
 - sorry: "WE WILL WAIT. WE ARE VERY GOOD AT WAITING."
+
+
+## Tier 3: the strange
+
+**Scrivener Pike**, Copyist: request wants 2 x Oak-Gall Ink
+
+- hello: "The abbey wants forty psalters by Lent and my ink's gone to tea."
+- ask: "Two bottles of your oak-gall ink?"
+- thanks: "Black as a crow's eye. God bless your oak."
+- sorry: "Tea it is. God will have to squint."
+
+**Sister Ermengarde**, Illuminator: buyer (favourite: Oak-Gall Ink)
+
+- hello: "I paint the gold letters. Somebody has to do the black ones."
+- thanks: "Lovely. It'll outlast the abbey."
+- sorry: "I'll ask the crows for some."
+
+
+## Tier 5: from beyond (and the barrow road)
+
+**Ulric Grey**, Shepherd: request wants 1 x Wolfsbane Draught
+
+- hello: "Lost six ewes this month. Found them. Most of them."
+- ask: "A wolfsbane draught. It's not for the wolf. It's for my brother."
+- thanks: "He'll sleep in the barn tonight. Locked in. His idea."
+- sorry: "Then I'll sit up with him again. Him and the shears."
+
+**Hob Underhill**, Barrow-digger: request wants 3 x Earthstar
+
+- hello: "Dug into the long barrow on the hill. Wish I hadn't."
+- ask: "Three earthstars, for the toll. You don't dig there without paying."
+- thanks: "They'll let me out the other end now. Probably."
+- sorry: "In I go with empty pockets, then. Tell my wife."
+
+**Gethin**, Fletcher: request wants 4 x Yew Sprig
+
+- hello: "Longbows want yew, and every churchyard I ask says no."
+- ask: "Four sprigs of barrow yew? It grows straighter on the dead."
+- thanks: "Good wood. I won't ask what it's been drinking."
+- sorry: "Ash bows, then. They'll do. They won't do well."
+
+**Old Puckle**, Mushroom-folk: buyer (favourite: Scarlet Elf Cup)
+
+- hello: "Don't look at me like that. We're cousins, more or less."
+- thanks: "Ooh, a red one. Don't tell my mother."
+- sorry: "Back under the leaves, then."
+
+**Widow Harrow**, Sheep farmer: quest giver (quest 13)
+
+- hello: "It's my boy, wizard. And it's the moon."
+
+
+## Tier 6: the downs' own people (level 12)
+
+**Brother Caddoc**, Exorcist: request wants 2 x Hellebore Purge
+
+- hello: "Three possessions this week. One of them was a goose."
+- ask: "Two hellebore purges. The goose won't take it. The farmer will."
+- thanks: "Out it comes. Mind your shoes."
+- sorry: "Prayer, then. It takes longer and they bite."
+
+**Sabine**, Witch of the hill: request wants 1 x Flying Ointment
+
+- hello: "We meet on the hill at the dark of the moon. My broom's gone soft."
+- ask: "A pot of flying ointment? The real stuff, not the Ludlow muck."
+- thanks: "Look up on Friday night. Wave, if you like."
+- sorry: "Walking, then. Uphill. In the dark. Again."
+
+**Captain Ysolde**, Sellsword: request wants 1 x Elixir of Mars
+
+- hello: "My company's been paid to hold a bridge against something big."
+- ask: "An elixir of Mars. Just the one. For me, not the lads."
+- thanks: "Tuesday's my lucky day now."
+- sorry: "We'll hold it the usual way. Badly."
+
+**Amanita**, Ring dancer: buyer (favourite: Earthstar)
+
+- hello: "We dance in the ring till sunrise. I only stopped by for the shoes."
+- thanks: "Star-shaped! You know how to treat a girl."
+- sorry: "I'll dance without, then."
+
+**Mother Agnes**, Abbess: quest giver (quest 14)
+
+- hello: "I've walked from the abbey, wizard. Our abbot's in the bell tower."
+
+**The Barrow Herald**, Of the hollow hill: quest giver (quest 15)
+
+- hello: "The hollow hill sends greetings. And a bill."
+
+
+## Tier 7: the masters (level 16)
+
+**Doctor Mortlake**, Scryer: request wants 1 x Black Mirror
+
+- hello: "I've been talking to an angel through a soup spoon. It isn't ideal."
+- ask: "A black mirror. The angel's asked me to get a proper one."
+- thanks: "Ah. Much clearer. It says hello."
+- sorry: "Spoon it is. The angel sighs a lot."
+
+**Old Gawen**, Champion of the lists: request wants 1 x Stoneskin Draught
+
+- hello: "Forty years in the lists. My bones have opinions now."
+- ask: "A stoneskin draught. Just the one joust, and I'm done."
+- thanks: "I'll lose gracefully. And in one piece."
+- sorry: "One more black eye won't show."
+
+**Magister Vell**, Imperial alchemist: request wants 1 x Alkahest
+
+- hello: "The Emperor wants the alkahest. The Emperor's flasks have stopped answering."
+- ask: "A dose of alkahest, and whatever you keep it in."
+- thanks: "Remarkable. My guild will be sick with envy."
+- sorry: "I'll tell him it was stolen. Again."
+
+**Grimalkin**, Queen of cats: request wants 2 x Wolfsbane Draught
+
+- hello: "The village dogs have got ideas above their station."
+- ask: "Two wolfsbane draughts. Not to cure them. To remind them."
+- thanks: "Good. They'll sit when they're told."
+- sorry: "Then I'll remind them myself."
+
+**Nettle**, Goblin ambassador: buyer (favourite: Stoneskin Draught)
+
+- hello: "The Goblin King sends regards, and a long list of complaints."
+- thanks: "The King will be delighted. Or bite someone."
+- sorry: "The King will hear of this."
+
+**The Red Bird**, Herald of the Work: quest giver (quest 16)
+
+- hello: "Black, white, yellow, red. You're nearly there, keeper."
 
 
 ## Quests
@@ -575,11 +710,31 @@ Each visitor: **hello** is said on arrival at the counter; **ask** follows it fo
 
 **10. Seraphine's Test**: bring 1 x Jovial Elixir within 3 days (QR_SPELL)
 
-- offer: "A jovial elixir and a salamander tincture, within three days. Pass, and I'll show you Jupiter's own weapon."
+- offer: "A jovial elixir, within three days. Brew it well and I'll show you Jupiter's own weapon."
 - done: "Not bad at all. Hold out your hand. Feel that? That's lightning, learning your name."
 
 **11. Behind the Door**: bring 1 x Aurum Potabile within 6 days (QR_GOLD)
 
 - offer: "Bring me drinkable gold within six days. Then I'll tell you what you keep the door against."
 - done: "You guard the last door between this wood and what's outside it. Keep it shut, keeper. Keep it well."
+
+**12. The Wolf at Harrow Farm**: bring 2 x Wolfsbane Draught within 5 days (QR_GOLD)
+
+- offer: "Something takes a ewe every full moon, and my son comes home muddy to the knees. Two wolfsbane draughts within five days. Please."
+- done: "He slept, and nothing was taken. I don't want to know more than that. Take this, with my thanks."
+
+**13. The Mad Abbot**: bring 1 x Hellebore Purge within 4 days (QR_RECIPE)
+
+- offer: "He climbed the bell tower and has been preaching to the crows for three days. One hellebore purge, within four days."
+- done: "He's down, and ashamed. He'd been copying a witches' book. Take it away from the abbey. Burn it or use it."
+
+**14. The Barrow Toll**: bring 5 x Elf-Shot within 6 days (QR_RECIPE)
+
+- offer: "The hill remembers what was taken from it. Bring back five elf-shot arrows within six days, and it will owe you."
+- done: "The toll is paid. The hill gives you this in return: the way of looking it once taught Dr Dee."
+
+**15. The Great Work**: bring 1 x The Red Stone within 10 days (QR_GOLD)
+
+- offer: "You've done the black, the white and the yellow without noticing. Bring me the Red Stone within ten days."
+- done: "There it is. Every alchemist who ever lived would weep. Keep the shop open, keeper. The Work is never finished."
 

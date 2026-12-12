@@ -36,6 +36,7 @@ bool saveBlob(const void *, size_t) { return true; }
 bool loadBlob(void *, size_t) { return false; }
 }
 
+static Rng brng;
 static int failures = 0;
 static void fail(const char *what) {
   if (failures < 40) printf("FAIL day %d min %.0f night %d map %d wiz %.0f,%.0f: %s\n", game.s.day, game.s.minute, game.night, game.cur, game.wiz.x, game.wiz.y, what);
@@ -79,6 +80,12 @@ static void check(float dt) {
     if (!e.alive) { enAge[i] = 0; continue; }
     enAge[i] += dt;
     if (!(e.x == e.x)) fail("creature position is NaN");
+    if (e.x < -40 || e.y < -40 || e.x > m.w * TILE + 40 || e.y > m.h * TILE + 40) { if (game.wild) fail("a creature wandered off the map"); }
+    if (game.wild && ENEMIES[e.def].ability != EA_FLY && ENEMIES[e.def].ability != EA_GHOST) {
+      int ex = (int)e.x / TILE, ey = (int)(e.y - 2) / TILE;
+      if (m.inside(ex, ey) && (m.ground[ey * m.w + ex] == G_WATER || m.ground[ey * m.w + ex] == G_VOID)) fail("a walking creature is standing on water or the void");
+    }
+    if (!game.night) { enAge[i] = 0; continue; }   // by day (the fen, the mid-realm) they live all day at home
     if (enAge[i] > 150) { char b[96]; snprintf(b, sizeof(b), "%s alive 150 s at %.0f,%.0f (stuck?)", ENEMIES[e.def].name, e.x, e.y); fail(b); enAge[i] = -1e9f; }
   }
   if (game.night) {
@@ -107,9 +114,16 @@ static bool walkSettle(float maxSecs) {
 }
 
 // ---------------------------------------------------------------- 1. every tile
+// every zone of the forest open, the spawn logs built: so the tests reach everything there is
+static void openEverything() {
+  game.s.research[RS_DEEPWOOD] = game.s.research[RS_HOLLOW] = game.s.research[RS_BARROW] = 1;
+  game.s.research[RS_LOGS] = game.s.research[RS_CELLAR] = 1;
+  game.rebuildMaps();
+}
+
 static void tapEveryTile() {
   for (int map = 0; map < MAP_COUNT; map++) {
-    game.newGame(); game.panel = P_NONE;
+    game.newGame(); game.panel = P_NONE; openEverything();
     game.s.minute = 8 * 60;
     Map &m = game.maps[map];
     int tested = 0, stuck = 0;
@@ -136,8 +150,91 @@ static void tapEveryTile() {
 }
 
 // ---------------------------------------------------------------- 2. every object
+// the places down the roads and through the portal: every tile, every object, and a fight
+static void awayPlaces() {
+  struct Case { uint8_t kind; int depth; int level; } cases[] = {
+      {AW_RIVER, 1, 6}, {AW_FEN, 1, 12}, {AW_FEN, 1, 18}, {AW_REALM, 1, 20}, {AW_REALM, 5, 20}, {AW_REALM, 8, 22},
+      {AW_REALM, 13, 24}, {AW_REALM, 20, 26}, {AW_REALM, 27, 28}, {AW_REALM, 41, 30}};
+  for (auto &c : cases) {
+    game.newGame(); game.panel = P_NONE; openEverything();
+    game.s.level = (uint8_t)c.level; game.s.spells = 0xF; game.s.gold = 2000; game.s.minute = 8 * 60;
+    game.s.away.fenOpen = 1; game.s.away.realmOpen = 1;
+    for (int i = 1; i < IT_COUNT; i++) game.s.inv[i] += 3;
+    game.enterAway(c.kind, c.depth);
+    Map &m = game.maps[MAP_AWAY];
+    Spot entry = {(int16_t)game.wiz.x, (int16_t)game.wiz.y};
+    // nothing you can use, and nothing that stands, may be out on the water or the void
+    for (int o = 0; o < m.nObj; o++) {
+      const Obj &ob = m.objs[o];
+      int tx = ob.x / TILE, ty = (ob.y - 1) / TILE;
+      if (!m.inside(tx, ty) || ob.kind == OK_EXIT) continue;
+      uint8_t g = m.ground[ty * m.w + tx];
+      bool wet = g == G_WATER || g == G_VOID;
+      bool allowed = ob.kind == OK_DECOR && (ob.sprite == SPR_W_WALL_LONG || ob.sprite == SPR_W_WALL_BIT);   // the drowned church stands in its mere
+      if (wet && !allowed) { char b[96]; snprintf(b, sizeof(b), "away %d: object kind %d stands on water/void at %d,%d", c.kind, ob.kind, tx, ty); fail(b); }
+    }
+    for (auto &e : game.en) if (e.alive && ENEMIES[e.def].ability != EA_FLY && ENEMIES[e.def].ability != EA_GHOST && !m.free((int)e.x / TILE, (int)(e.y - 2) / TILE))
+      fail("a creature starts on unwalkable ground");
+    // every tile, with the creatures out of the way
+    for (auto &e : game.en) e.alive = false;
+    int tested = 0, stuck = 0;
+    for (int ty = 0; ty < m.h; ty++)
+      for (int tx = 0; tx < m.w; tx++) {
+        if (game.cur != MAP_AWAY) game.enterAway(c.kind, c.depth), entry = {(int16_t)game.wiz.x, (int16_t)game.wiz.y};
+        for (auto &e : game.en) e.alive = false;
+        game.s.minute = 8 * 60;
+        game.wiz.x = entry.x; game.wiz.y = entry.y; game.wiz.moving = false; game.pendingObj = -1; game.actT = 0; game.panel = P_NONE;
+        game.worldTap(tx * TILE + 8, ty * TILE + 8);
+        if (!walkSettle(40)) { stuck++; char b[64]; snprintf(b, sizeof(b), "away %d: walk to %d,%d never finished", c.kind, tx, ty); fail(b); }
+        if (game.panel == P_DIALOG) game.panel = P_NONE;
+        if (game.panel == P_SUMMARY) game.panel = P_NONE;
+        closeAll();
+        tested++;
+      }
+    // every object (not the way down: that builds a new map)
+    if (game.cur != MAP_AWAY) game.enterAway(c.kind, c.depth);
+    int used = 0;
+    for (int o = 0; o < game.maps[MAP_AWAY].nObj; o++) {
+      if (game.cur != MAP_AWAY) break;
+      Obj &ob = game.maps[MAP_AWAY].objs[o];
+      if (ob.kind == OK_DECOR || ob.kind == OK_RIFT || ob.kind == OK_EXIT || ob.hidden) continue;
+      for (auto &e : game.en) e.alive = false;
+      game.wiz.x = entry.x; game.wiz.y = entry.y; game.wiz.moving = false; game.panel = P_NONE; game.actT = 0;
+      int h = ob.sprite == NO_SPRITE ? ob.hitH / 2 : (ob.kind == OK_NODE ? 6 : SPRITES[ob.sprite].h / 2);
+      game.worldTap(ob.x, ob.y - h);
+      walkSettle(40); idle(1.5f);
+      if (game.panel == P_DIALOG) { for (int k = 0; k < game.dlg.nOpt; k++) if (game.dlg.optOk[k] && game.panel == P_DIALOG) game.dialogAction(game.dlg.act[k]); }
+      if (game.panel == P_BARTER) tap(278, 94);
+      if (game.panel == P_DIALOG) game.panel = P_NONE;
+      closeAll();
+      if (game.panel != P_NONE && game.panel != P_SUMMARY) { char b[64]; snprintf(b, sizeof(b), "away panel %d would not close", game.panel); fail(b); game.panel = P_NONE; }
+      used++;
+    }
+    // a fight: back in fresh, then walk at the creatures and cast now and then
+    game.panel = P_NONE;
+    if (game.cur == MAP_AWAY) game.leaveAway(false);
+    game.panel = P_NONE; game.s.away.realmDay = 0;
+    game.enterAway(c.kind, c.depth);
+    int kills0 = game.s.kills, falls = 0;
+    for (int k = 0; k < 90 * 30 && game.cur == MAP_AWAY; k++) {
+      if (k % 45 == 0) {
+        int t = game.nearestEnemy(game.wiz.x, game.wiz.y, 4000);
+        if (t >= 0) game.worldTap(fmaxf(40, game.en[t].x - 30), game.en[t].y);
+      }
+      if (k % 200 == 0 && game.mana > 40) game.castSpell(brng.range(0, 3), game.wiz.x + 20, game.wiz.y);
+      if (game.panel == P_SUMMARY) { falls++; break; }
+      frame(Input());
+    }
+    printf("away %d depth %d (lv %d): %d tiles (%d stuck), %d objects, fight: %d beaten%s\n", c.kind, c.depth, c.level, tested, stuck, used,
+           game.s.kills - kills0, game.panel == P_SUMMARY ? (game.summaryKind == 2 ? ", fell" : ", out") : "");
+    game.panel = P_NONE;
+    if (game.cur == MAP_AWAY) game.leaveAway(false);
+    game.panel = P_NONE;
+  }
+}
+
 static void useEveryObject() {
-  game.newGame(); game.panel = P_NONE;
+  game.newGame(); game.panel = P_NONE; openEverything();
   for (int i = 1; i < IT_COUNT; i++) game.s.inv[i] += 5;
   game.s.gold = 2000;
   int used = 0;
@@ -168,7 +265,6 @@ static void useEveryObject() {
 }
 
 // ---------------------------------------------------------------- 3. the bot
-static Rng brng;
 static void botDay() {
   Map &m = game.maps[game.cur];
   int r = brng.range(0, 99);
@@ -199,6 +295,10 @@ static void botDay() {
       if (game.panel == P_BREW) tap(274, 64);                 // brew the first recipe
       if (game.panel == P_SHELF) tap(40, 110);                // stock the first thing
       if (game.panel == P_PLANT) tap(40, 76);                 // plant the first seed
+      if (game.panel == P_LOG) tap(40, 98);                   // rub the first mushroom into the log
+      if (game.panel == P_BARTER) tap(278, 94);               // swap the first offer
+      if (game.panel == P_REALM) tap(60, 124);                // begin at depth 1
+      if (game.panel == P_DIALOG && game.dlg.visitor <= -2 && game.dlg.nOpt) game.dialogAction(game.dlg.act[brng.range(0, game.dlg.nOpt - 1)]);
       if (game.panel == P_RESEARCH) tap(268, 64);             // study the first topic
       if (game.panel == P_MARKET) tap(50, 76);                // buy a seed
       if (game.panel == P_CONFIRM) tap(104, 148);             // yes (sleep)
@@ -211,8 +311,12 @@ static void botDay() {
     walkSettle(20);
   } else if (r < 78) {
     // change place
-    int to = brng.range(0, 2);
-    if (to == MAP_SHOP) game.enterMap(MAP_SHOP, SHOP_DOOR.x, SHOP_DOOR.y - 12);
+    int to = brng.range(0, 5);
+    if (game.cur == MAP_AWAY) { game.leaveAway(false); if (game.panel == P_SUMMARY) game.panel = P_NONE; }
+    else if (to == 3) game.roadEnd(AW_RIVER);
+    else if (to == 4) game.roadEnd(AW_FEN);
+    else if (to == 5 && game.s.away.realmOpen && game.s.away.realmDay != game.s.day) game.enterAway(AW_REALM, 1);
+    else if (to == MAP_SHOP) game.enterMap(MAP_SHOP, SHOP_DOOR.x, SHOP_DOOR.y - 12);
     else if (to == MAP_FOREST) game.enterMap(MAP_FOREST, FOREST_ENTRY.x - 24, FOREST_ENTRY.y);
     else game.enterMap(MAP_GROUNDS, GROUNDS_FROM_SHOP.x, GROUNDS_FROM_SHOP.y);
   } else if (r < 86) {
@@ -271,8 +375,21 @@ int main(int argc, char **argv) {
   setvbuf(stdout, nullptr, _IONBF, 0);
   game.boot(fb);
   game.skipWorldDraw = true;
-  if (argc <= 3) { tapEveryTile(); useEveryObject(); idleNight(0); idleNight(1); idleNight(2); idleNight(4); idleNight(9); }
+  if (argc <= 3) { tapEveryTile(); useEveryObject(); awayPlaces(); idleNight(0); idleNight(1); idleNight(2); idleNight(4); idleNight(9); }
   game.newGame(); game.panel = P_NONE;
+  // SOAK_LEVEL=n: start the bot at renown level n with the bookcase studied up to it (late game)
+  if (getenv("SOAK_LEVEL")) {
+    int L = atoi(getenv("SOAK_LEVEL"));
+    game.s.level = (uint8_t)L; game.s.renown = (uint32_t)renownForLevel(L); game.s.nights = (uint16_t)(L * 2);
+    game.s.gold = 3000;
+    for (int r = 0; r < RS_COUNT; r++) if (!researchRepeats(r) && RESEARCH[r].minLevel <= L) game.s.research[r] = 1;
+    game.s.spells = 0xF; game.s.nPlots = 9;
+    game.s.away.init = 1; game.s.away.fenOpen = L >= 12; game.s.away.realmOpen = L >= 20; game.s.away.bossesBeaten = L >= 20 ? 0x3F : 0;
+    for (int i = 0; i < MAX_LOGS; i++) game.s.logs[i].crop = 255;
+    for (int r = 0; r < RECIPE_COUNT; r++) if (RECIPES[r].minLevel <= L) game.learnRecipe(r);
+    for (int i = 1; i < IT_COUNT; i++) game.s.inv[i] += 4;
+    game.rebuildMaps();
+  }
   int lastDay = 0, nightsSeen = 0, served0 = 0;
   float lastMin = 0;
   uint32_t steps = 0;
@@ -282,7 +399,7 @@ int main(int argc, char **argv) {
     if (game.s.day != lastDay) {
       printf("day %2d  lv %d  gold %5u  renown %4u  served %3d  nights %d  kills %4d  defences %d  recipes %d\n",
              game.s.day, game.s.level, game.s.gold, game.s.renown, game.s.served - served0, game.s.nights, game.s.kills, game.s.nDefs,
-             __builtin_popcount(game.s.recipesKnown));
+             []{ int n = 0; for (int r = 0; r < RECIPE_COUNT; r++) n += game.knowsRecipe(r); return n; }());
       served0 = game.s.served;
       lastDay = game.s.day;
     }
@@ -290,6 +407,7 @@ int main(int argc, char **argv) {
     if (game.night) { botNight(); if (game.panel == P_SUMMARY) nightsSeen++; }
     else botDay();
     if (game.panel == P_TITLE) game.panel = P_NONE;
+    if (!game.night && game.panel == P_SUMMARY && game.summaryKind) { tap(160, 200); }
   }
   printf("bot finished: day %d, %d nights, %d failures\n", game.s.day, game.s.nights, failures);
   return failures ? 1 : 0;

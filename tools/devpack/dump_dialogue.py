@@ -5,7 +5,8 @@ import os, re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 src = open(os.path.join(ROOT, 'src', 'game', 'data.cpp')).read()
-TIERS = ['the village', 'travellers and forest folk', 'the uncanny', 'the strange', 'the otherworldly', 'from beyond']
+TIERS = ['the village', 'travellers and forest folk', 'the uncanny', 'the strange', 'the otherworldly', 'from beyond (and the barrow road)',
+         'the downs\' own people (level 12)', 'the masters (level 16)']
 KIND = {'VK_BUYER': 'buyer', 'VK_REQUEST': 'request', 'VK_QUEST': 'quest giver', 'VK_SPECIAL': 'special'}
 items = {}
 for m in re.finditer(r'\{"([^"]+)", I\((\w+)\), CAT_\w+', src):

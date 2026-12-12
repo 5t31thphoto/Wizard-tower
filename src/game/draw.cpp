@@ -25,12 +25,19 @@ void Game::setLighting() {
   int key;
   if (cur == MAP_SHOP && !night) key = 1000;
   else if (night) key = 2000 + (cur == MAP_FOREST ? 1 : 0);
-  else key = (int)(s.minute / 6) + (cur == MAP_FOREST ? 500 : 0) + (raining ? 300 : 0);
+  else if (cur == MAP_AWAY && awayKind == AW_REALM) key = 3000 + ((realmDepth - 1) / 5) % 4;
+  else key = (int)(s.minute / 6) + (cur == MAP_FOREST ? 500 : 0) + (cur == MAP_AWAY && awayKind == AW_FEN ? 700 : 0) + (raining ? 300 : 0);
   if (key == lastKey) return;
   lastKey = key;
   darkOutside = false;
   if (cur == MAP_SHOP && !night) { light(1.04f, 0.97f, 0.88f, 0.97f, 1.0f); return; }
   if (night) { light(0.66f, 0.76f, 1.0f, 0.76f, 0.7f); darkOutside = true; return; }
+  if (cur == MAP_AWAY && awayKind == AW_REALM) {
+    // the mid-realm: always dusk, a different cast to each band of depths
+    static const float T[4][3] = {{0.80f, 0.70f, 1.00f}, {0.95f, 0.70f, 0.80f}, {0.70f, 0.85f, 1.00f}, {0.90f, 0.75f, 0.95f}};
+    int b = ((realmDepth - 1) / 5) % 4;
+    light(T[b][0], T[b][1], T[b][2], 0.78f, 0.8f); darkOutside = true; return;
+  }
   float m = s.minute, r = 1, g = 1, b = 1, br = 1, sat = 1;
   if (m < 7.5f * 60) { float t = (m - 360) / 90.0f; r = 1.0f; g = 0.85f + 0.15f * t; b = 0.85f + 0.15f * t; br = 0.82f + 0.18f * t; }
   else if (m > 16.5f * 60) {
@@ -40,6 +47,7 @@ void Game::setLighting() {
   }
   if (raining) { br *= 0.86f; sat *= 0.8f; b *= 1.05f; }
   if (cur == MAP_FOREST) { g *= 1.02f; br *= 0.93f; }
+  if (cur == MAP_AWAY && awayKind == AW_FEN) { r *= 0.94f; g *= 1.0f; b *= 0.96f; br *= 0.86f; sat *= 0.75f; }   // mist
   light(r, g, b, br, sat);
 }
 
@@ -122,7 +130,7 @@ void Game::drawWorld() {
       switch (g) {
         case G_GRASS: gfx.tile(SPR_T_GRASS, x, y, gfx.lutWorld); break;
         case G_GRASS_B: gfx.tile(SPR_T_GRASS_B, x, y, gfx.lutWorld); break;
-        case G_DIRT: gfx.tile(SPR_T_DIRT, x, y, cur == MAP_FOREST && tx < 30 ? lutDark : gfx.lutWorld); break;
+        case G_DIRT: gfx.tile(SPR_T_DIRT, x, y, cur == MAP_FOREST && forestZone(tx) > 0 ? lutDark : gfx.lutWorld); break;
         case G_SAND: gfx.tile(SPR_T_SAND, x, y, gfx.lutWorld); break;
         case G_COBBLE: gfx.tile(SPR_T_COBBLE, x, y, gfx.lutWorld); break;
         case G_COBBLE_B: gfx.tile(SPR_T_COBBLE_B, x, y, gfx.lutWorld); break;
@@ -138,6 +146,34 @@ void Game::drawWorld() {
           break;
         }
         case G_DARK: gfx.tile(((tx * 7 + ty * 3) % 5) ? SPR_T_GRASS : SPR_T_GRASS_B, x, y, lutDark); break;
+        case G_WATER: {
+          // dark water with slow ripples, a paler lip where it meets the bank
+          gfx.fill(x, y, 16, 16, lit(rgb565(46, 84, 112)));
+          for (int k = 0; k < 3; k++) {
+            int rx = (tx * 13 + ty * 7 + k * 5 + (int)(tsec * 3 + k)) & 15, ry = (k * 5 + ty * 3 + tx) % 15;
+            gfx.fill(x + (rx > 11 ? 11 : rx), y + ry, 5, 1, lit(rgb565(96, 146, 176)));
+          }
+          if (m.inside(tx, ty - 1) && m.ground[(ty - 1) * m.w + tx] != G_WATER) gfx.fill(x, y, 16, 2, lit(rgb565(132, 170, 150)));
+          break;
+        }
+        case G_VOID: {
+          // the nothing between the mid-realm's paths, and its far stars
+          gfx.fill(x, y, 16, 16, rgb565(8, 4, 16));
+          uint32_t h = ((uint32_t)tx * 73856093u) ^ ((uint32_t)ty * 19349663u);
+          if ((h & 7) == 0) { int tw = (int)(tsec * 2 + (h >> 4)) % 5; gfx.fill(x + ((h >> 8) & 15), y + ((h >> 12) & 15), 1, 1, tw ? rgb565(110, 90, 160) : 0xFFFF); }
+          // the ground breaks off here: a rock face below any path above, and a pale lip on the other sides
+          auto edgeOf = [&](int ex, int ey) { return m.inside(ex, ey) && m.ground[ey * m.w + ex] != G_VOID; };
+          if (edgeOf(tx, ty - 1)) {
+            gfx.fill(x, y, 16, 6, lit(rgb565(70, 52, 78)));
+            gfx.fill(x, y + 6, 16, 2, lit(rgb565(40, 28, 48)));
+            for (int k = 0; k < 4; k++) gfx.fill(x + ((h >> (k * 3)) & 15), y + 1 + (k & 1) * 2, 2, 1, lit(rgb565(100, 80, 110)));
+          }
+          uint16_t lip = lit(rgb565(150, 120, 170));
+          if (edgeOf(tx - 1, ty)) gfx.fill(x, y, 1, 16, lip);
+          if (edgeOf(tx + 1, ty)) gfx.fill(x + 15, y, 1, 16, lip);
+          if (edgeOf(tx, ty + 1)) gfx.fill(x, y + 15, 16, 1, lip);
+          break;
+        }
       }
     }
   // the shop's back wall gets a few windows
@@ -151,6 +187,7 @@ void Game::drawWorld() {
       gfx.fill(wx + 3, wy + 16, 22, 2, lit(rgb565(40, 30, 50)));
     }
   }
+  drawAway();   // the river's ferry, the realm's glimmer
   // flat things (rugs, ponds) lie on the ground
   for (int k = 0; k < m.nObj; k++) {
     Obj &o = m.objs[k];
@@ -211,9 +248,10 @@ void Game::drawWorld() {
   }
   for (int i = 0; i < 6; i++) if (vis[i].active && vis[i].map == cur) items[n++] = {(int16_t)vis[i].w.y, D_VIS, (int16_t)i};
   items[n++] = {(int16_t)wiz.y, D_WIZ, 0};
-  if (cur == MAP_GROUNDS) {
+  if (cur == MAP_SHOP && fetchActive()) items[n++] = {(int16_t)SHOP_SERVE.y, D_WIZ, 1};   // the fetch behind the counter
+  if (cur == MAP_GROUNDS || wild) {
     for (int i = 0; i < 64; i++) if (en[i].alive) items[n++] = {(int16_t)en[i].y, D_EN, (int16_t)i};
-    for (int i = 0; i < s.nDefs; i++) if (s.defs[i].type != DF_FIRERUNE) items[n++] = {(int16_t)(s.defs[i].ty * TILE + 14), D_DEF, (int16_t)i};
+    if (cur == MAP_GROUNDS) for (int i = 0; i < s.nDefs; i++) if (s.defs[i].type != DF_FIRERUNE) items[n++] = {(int16_t)(s.defs[i].ty * TILE + 14), D_DEF, (int16_t)i};
     for (int i = 0; i < 40; i++) if (pk[i].alive) items[n++] = {(int16_t)pk[i].y, D_PICK, (int16_t)i};
     if (familiarT > 0) items[n++] = {(int16_t)famY, D_FAM, 0};
   }
@@ -227,7 +265,9 @@ void Game::drawWorld() {
         if (o.kind == OK_EXIT) {
           // a little bobbing arrow where you can leave
           int bob = (int)(sinf(tsec * 4) * 2);
-          bool left = o.a == MAP_FOREST, down = cur == MAP_SHOP;
+          bool left = o.x < m.w * TILE / 2, down = cur == MAP_SHOP;
+          if (o.a == MAP_AWAY && o.b == AW_RIVER && s.level < 4) break;          // not until the river's open to you
+          if (o.a == MAP_AWAY && o.b == AW_FEN && !s.away.fenOpen) break;
           uint16_t c = 0xFFE0;
           if (down) { for (int r = 0; r < 5; r++) gfx.fill(x - r, y - 14 + bob + r, r * 2 + 1, 1, c); }
           else if (left) { for (int r = 0; r < 5; r++) gfx.fill(x + 4 + r + bob, y - 20 - r, 1, r * 2 + 1, c); }
@@ -236,9 +276,9 @@ void Game::drawWorld() {
         }
         uint16_t spr = o.sprite;
         if (o.kind == OK_NODE) {
-          int kind = nodeKind(o.b, o.a);
+          int kind = objNode(o);
           spr = NODES[kind].sprite;
-          if (s.nodeReady[o.b] > s.day) {
+          if (!nodeReadyNow(o)) {
             if (!NODES[kind].chop) { gfx.sprFeet(SPR_W_SPROUT_TINY, x, y, false, gfx.lutWorld); break; }
             spr = SPR_W_STUMP;
           } else {
@@ -258,6 +298,20 @@ void Game::drawWorld() {
             gfx.circle(x - 18 + b * 8, y - 52 - (int)(t * 16), 2, brewReady() ? 0xFFE0 : 0x87F0, 200);
           }
           if (brewReady()) bubble(x - 20, y - 66, ITEMS[s.brewItem].sprite, nullptr);
+        }
+        if (o.kind == OK_LOG && s.logs[o.a].crop != 255) {
+          const LogState &L = s.logs[o.a];
+          if (s.day >= L.readyDay) {
+            // caps up: two of the mushroom on the log, and a sparkle
+            uint16_t ms = LOG_CROPS[L.crop].sprite;
+            gfx.sprFeet(ms, x - 6, y - 6, false, gfx.lutWorld);
+            gfx.sprFeet(ms, x + 6, y - 4, true, gfx.lutWorld);
+            int sy = y - sd.h - 8 + (int)(sinf(tsec * 3 + o.a) * 2);
+            uint16_t sc = ((int)(tsec * 4 + o.a) & 1) ? 0xFFE0 : 0xFFFF;
+            gfx.fill(x - 1, sy - 3, 2, 7, sc); gfx.fill(x - 4, sy, 8, 1, sc);
+          } else {
+            gfx.sprFeet(SPR_W_SPROUT_TINY, x - 4, y - 8, false, gfx.lutWorld);
+          }
         }
         if (o.kind == OK_SHELF) {
           ShelfState &st = s.shelves[o.a];
@@ -311,6 +365,20 @@ void Game::drawWorld() {
         break;
       }
       case D_WIZ: {
+        if (it.i == 1) {
+          // the fetch: the wizard's double, dark and see-through, with a little smoke coming off it
+          int x = SHOP_SERVE.x - cx, y = SHOP_SERVE.y - cy + (int)(sinf(tsec * 1.5f) * 1.2f);
+          gfx.sprFeet(SPR_CH_WIZARD, x, y, false, gfx.lutWorld);
+          gfx.sprSilhouette(SPR_CH_WIZARD, x - SPRITES[SPR_CH_WIZARD].w / 2, y - SPRITES[SPR_CH_WIZARD].h, false, 0x3008, 150);
+          for (int k = 0; k < 3; k++) {
+            float t = fmodf(tsec * 0.7f + k * 0.33f, 1.0f);
+            gfx.fillA(x - 6 + k * 6, y - 8 - (int)(t * 30), 2, 2, 0x8010, (int)(200 * (1 - t)));
+          }
+          float left = (fetchUntil - s.minute) / 180.0f;
+          gfx.fill(x - 10, y + 3, 20, 2, ui::INK);
+          gfx.fill(x - 10, y + 3, (int)(20 * clampf(left, 0, 1)), 2, 0x901F);
+          break;
+        }
         int x = (int)wiz.x - cx, y = (int)wiz.y - cy;
         int bob = wiz.moving ? (int)(fabsf(sinf(wiz.walkT * 11)) * 2) : (int)(sinf(tsec * 2) * 0.6f);
         if (downT > 0) { gfx.sprSilhouette(SPR_CH_WIZARD, x - 14, y - 35, wiz.flip, 0x8410, 160); break; }
@@ -434,6 +502,24 @@ void Game::drawWorld() {
       gfx.glow(320 - cx, 120 - cy, 16, 255, 200, 120, inten);                              // a window
       int pul = (int)(sinf(tsec * 2) * 20);
       gfx.glow(64 - cx, 80 - cy, 36 + pul / 4, 170, 80, 255, full ? 130 + pul : 60);       // the portal
+    }
+    if (cur == MAP_AWAY && awayKind == AW_REALM) {
+      int pul = (int)(sinf(tsec * 2.5f) * 20);
+      bool sealed = realmBoss >= 0 && en[realmBoss].alive;
+      for (int k = 0; k < m.nObj; k++) {
+        Obj &o = m.objs[k];
+        if (o.kind == OK_RIFT) gfx.glow(o.x - cx, o.y - 24 - cy, 34 + pul / 4, sealed ? 255 : 170, 80, sealed ? 90 : 255, 140 + pul);
+        else if (o.kind == OK_CACHE && !o.a) gfx.glow(o.x - cx, o.y - 8 - cy, 14, 255, 210, 120, 90);
+        // a carbuncle lamp (or the Last Lamp in the tower) shows where the way and the caches are, off screen too
+        if ((wayLit || (s.away.flags & 1)) && (o.kind == OK_RIFT || (o.kind == OK_CACHE && !o.a))) {
+          int sx = o.x - cx, sy = o.y - 12 - cy;
+          if (sx < 0 || sx >= SCR_W || sy < 0 || sy >= SCR_H) {
+            sx = clampi(sx, 8, SCR_W - 9); sy = clampi(sy, 24, SCR_H - 48);
+            bool rift = o.kind == OK_RIFT;
+            gfx.glow(sx, sy, rift ? 14 : 9, rift ? 200 : 255, rift ? 110 : 200, rift ? 255 : 110, 160 + pul);
+          }
+        }
+      }
     }
     if (downT <= 0) gfx.glow((int)wiz.x - cx + (wiz.flip ? -10 : 10), (int)wiz.y - 30 - cy, 26, 120, 160, 255, inten);
     for (auto &f : fx) if (f.alive && f.kind == FX_BURST) gfx.glow((int)f.x - cx, (int)f.y - cy, 24, 255, 140, 40, 120);

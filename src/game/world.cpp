@@ -12,7 +12,7 @@ const Spot SHOP_DOOR = {168, 232};
 const Spot SHOP_SERVE = {168, 120};          // behind the counter
 const Spot SHOP_CUSTOMER = {168, 168};       // in front of it
 const Spot SHOP_BED = {40, 200};
-const Spot FOREST_ENTRY = {744, 248};
+const Spot FOREST_ENTRY = {1000, 248};   // 16 tiles further east since the barrow downs were added west
 const Spot SHELF_POS[6] = {{72, 84}, {128, 84}, {40, 150}, {40, 200}, {280, 172}, {280, 214}};
 // where the night comes from: in front of the portal (NW), the road from the west, the road from the east
 const Spot NIGHT_SPAWN[3] = {{56, 136}, {8, 352}, {632, 352}};
@@ -22,6 +22,14 @@ Spot plotPos(int i) {
   Spot s;
   s.x = (int16_t)((27 + (i % 3) * 3) * TILE);
   s.y = (int16_t)((8 + (i / 3) * 3) * TILE);
+  return s;
+}
+
+// the spawn logs: a row south of the garden
+Spot logPos(int i) {
+  Spot s;
+  s.x = (int16_t)((26 + i * 2) * TILE + 8);
+  s.y = (int16_t)(19 * TILE - 2);
   return s;
 }
 
@@ -38,7 +46,8 @@ Obj &Map::add(uint16_t spr, int x, int y, uint8_t kind, int fx0, int fy0, int fx
 }
 
 void Map::rebuildSolid() {
-  for (int i = 0; i < w * h; i++) solid[i] = ground[i] == G_WALL ? 1 : 0;
+  // walls, water and the mid-realm's void can't be walked
+  for (int i = 0; i < w * h; i++) solid[i] = (ground[i] == G_WALL || ground[i] == G_WATER || ground[i] == G_VOID) ? 1 : 0;
   for (int k = 0; k < nObj; k++) {
     const Obj &o = objs[k];
     if (o.hidden || o.fx0 > o.fx1) continue;
@@ -221,7 +230,7 @@ bool inClearing(int tx, int ty) {
 
 static bool isTrail(const Map &m, int tx, int ty) { return m.inside(tx, ty) && m.ground[ty * m.w + tx] == G_DIRT; }
 
-void buildGrounds(Map &m, int plots) {
+void buildGrounds(Map &m, int plots, int logs) {
   m.id = MAP_GROUNDS; m.w = 40; m.h = 30; m.nObj = 0; m.indoor = false;
   Rng r; r.s = 777;
   for (int y = 0; y < m.h; y++)
@@ -243,6 +252,11 @@ void buildGrounds(Map &m, int plots) {
     Obj &o = m.add(NO_SPRITE, p.x + TILE, p.y + 2 * TILE, OK_PLOT, -1, -2, 0, -1);
     o.a = (int16_t)i; o.hitW = 32; o.hitH = 32;
     fillG(m, p.x / TILE, p.y / TILE, p.x / TILE + 1, p.y / TILE + 1, G_SOIL);
+  }
+  for (int i = 0; i < logs && i < 6; i++) {
+    Spot p = logPos(i);
+    Obj &o = m.add(SPR_W_STUMP_B, p.x, p.y, OK_LOG);   // no footprint: walk-through, and the night's flow ignores it
+    o.a = (int16_t)i;
   }
   m.add(SPR_W_FENCE_LONG, 460, 122);
   m.add(SPR_W_FENCE_LONG_B, 524, 122);
@@ -295,6 +309,9 @@ void buildGrounds(Map &m, int plots) {
     if (tx >= 26 && ty <= 20 && tx <= 36) continue;
     m.add(SMALL[r.next() % 6], x, y);
   }
+  // the road ends: west to the river, east to the fen (0.6)
+  Obj &rw = m.add(NO_SPRITE, 8, 360, OK_EXIT); rw.a = MAP_AWAY; rw.b = AW_RIVER; rw.hitW = 20; rw.hitH = 36;
+  Obj &re = m.add(NO_SPRITE, m.w * TILE - 8, 360, OK_EXIT); re.a = MAP_AWAY; re.b = AW_FEN; re.hitW = 20; re.hitH = 36;
   Obj &ex = m.add(NO_SPRITE, FOREST_EXIT.x, FOREST_EXIT.y + 8, OK_EXIT);
   ex.a = MAP_FOREST; ex.hitW = 24; ex.hitH = 40;
   m.rebuildSolid();
@@ -333,45 +350,52 @@ void buildShop(Map &m, int shelves) {
 }
 
 // ------------------------------------------------------------------ the forest
+// Four zones from east (where you come in) to west: the forest edge, the deep wood (RS_DEEPWOOD),
+// the crystal hollow (RS_HOLLOW) and the barrow downs (RS_BARROW).
+static const int ZONE_X0[FOREST_ZONES] = {46, 30, 16, 0};    // westmost column of each zone
+int forestZone(int tx) { for (int z = 0; z < FOREST_ZONES - 1; z++) if (tx >= ZONE_X0[z]) return z; return FOREST_ZONES - 1; }
+
 void buildForest(Map &m, int zonesOpen) {
-  m.id = MAP_FOREST; m.w = 48; m.h = 30; m.nObj = 0; m.indoor = false;
+  m.id = MAP_FOREST; m.w = 64; m.h = 30; m.nObj = 0; m.indoor = false;
   Rng r; r.s = 4242;
   for (int y = 0; y < m.h; y++)
-    for (int x = 0; x < m.w; x++) {
-      int zone = x >= 30 ? 0 : (x >= 14 ? 1 : 2);
-      float v = sinf(x * 0.33f) * sinf(y * 0.47f + 1.0f);
-      (void)v; uint8_t g = zone == 0 ? G_GRASS : G_DARK;
-      m.ground[y * m.w + x] = g;
-    }
+    for (int x = 0; x < m.w; x++) m.ground[y * m.w + x] = forestZone(x) == 0 ? G_GRASS : G_DARK;
   // a winding trail east to west
   int ty = 15;
-  for (int x = 47; x >= 0; x--) {
+  for (int x = m.w - 1; x >= 0; x--) {
     fillG(m, x, ty, x, ty + 1, G_DIRT);
     if ((x % 5) == 0) ty = clampi(ty + (int)(r.next() % 3) - 1, 6, 22);
   }
   static const uint16_t T0[] = {SPR_W_TREE_OAK, SPR_W_PINE, SPR_W_TREE_OAK_B, SPR_W_TREE_YOUNG, SPR_W_PINE_B, SPR_W_TREE_ROUND};
   static const uint16_t T1[] = {SPR_W_TREE_TEAL, SPR_W_TREE_TEAL_B, SPR_W_PINE, SPR_W_TREE_DEAD, SPR_W_TREE_TEAL_SMALL};
   static const uint16_t T2[] = {SPR_W_TREE_PINK, SPR_W_TREE_PINK_SMALL, SPR_W_TREE_DEAD_B, SPR_W_PINE_SMALL};
+  static const uint16_t T3[] = {SPR_W_TREE_DEAD, SPR_W_TREE_DEAD_B, SPR_W_PINE_SMALL, SPR_W_BUSH_PURPLE, SPR_W_TREE_DEAD};
   // trees on a jittered grid, kept off the trail
   for (int gy = 2; gy < 30; gy += 3)
-    for (int gx = 1; gx < 48; gx += 3) {
+    for (int gx = 1; gx < m.w; gx += 3) {
       int x = gx * TILE + (int)(r.next() % 24), y = gy * TILE + (int)(r.next() % 20);
       int tx = x / TILE, tyy = (y - 1) / TILE;
       bool nearTrail = false;
       for (int dy = -2; dy <= 2; dy++)
         if (m.inside(tx, tyy + dy) && m.ground[(tyy + dy) * m.w + tx] == G_DIRT) nearTrail = true;
-      if (nearTrail || r.chance(0.35f)) continue;
-      int zone = tx >= 30 ? 0 : (tx >= 14 ? 1 : 2);
-      uint16_t spr = zone == 0 ? T0[r.next() % 6] : zone == 1 ? T1[r.next() % 5] : T2[r.next() % 4];
+      if (nearTrail || r.chance(0.35f) || tx >= m.w) continue;
+      int zone = forestZone(tx);
+      uint16_t spr = zone == 0 ? T0[r.next() % 6] : zone == 1 ? T1[r.next() % 5] : zone == 2 ? T2[r.next() % 4] : T3[r.next() % 5];
       m.add(spr, x, y, OK_DECOR, 0, -1, 0, 0);
     }
-  // the finds: each zone gets its own kinds, at seeded spots near the trail
-  int slot = 0;
-  for (int zone = 0; zone < 3; zone++) {
-    int x0 = zone == 0 ? 31 : (zone == 1 ? 15 : 1), x1 = zone == 0 ? 45 : (zone == 1 ? 28 : 12);
-    for (int k = 0; k < 14 && slot < 64; k++) {
+  // the barrow downs: the old mounds and their standing stones
+  m.add(SPR_W_OBELISK, 3 * TILE, 9 * TILE, OK_DECOR, 0, -1, 0, 0);
+  m.add(SPR_W_OBELISK, 11 * TILE, 25 * TILE, OK_DECOR, 0, -1, 0, 0);
+  m.add(SPR_W_SKULL_FLOWERS, 6 * TILE, 27 * TILE);
+  m.add(SPR_W_STATUE_PURPLE, 13 * TILE, 5 * TILE, OK_DECOR, 0, -1, 0, 0);
+  // the finds: each zone has its own kinds. They're dealt out round the zone's spots like cards,
+  // so every kind gets its share (at least two spots each), in a shuffled but fixed order
+  for (int zone = 0; zone < FOREST_ZONES; zone++) {
+    int x0 = ZONE_X0[zone] + 1, x1 = (zone == 0 ? m.w - 3 : ZONE_X0[zone - 1] - 2);
+    for (int k = 0; k < FOREST_SLOTS[zone]; k++) {
+      int slot = FOREST_SLOT0[zone] + k;
       int tries = 0;
-      while (tries++ < 40) {
+      while (tries++ < 60) {
         int tx = x0 + (int)(r.next() % (x1 - x0 + 1)), tyy = 3 + (int)(r.next() % 24);
         if (!m.inside(tx, tyy) || m.ground[tyy * m.w + tx] == G_DIRT) continue;
         bool clash = false;
@@ -379,7 +403,7 @@ void buildForest(Map &m, int zonesOpen) {
           if (abs(m.objs[o].x / TILE - tx) <= 1 && abs((m.objs[o].y - 1) / TILE - tyy) <= 1) clash = true;
         if (clash) continue;
         Obj &o = m.add(0, tx * TILE + TILE / 2, (tyy + 1) * TILE, OK_NODE, 0, 0, 0, 0);
-        o.b = (int16_t)slot++;
+        o.b = (int16_t)slot;
         o.a = (int16_t)zone;   // the game picks the kind from the zone's list
         break;
       }
@@ -387,16 +411,17 @@ void buildForest(Map &m, int zonesOpen) {
   }
   // the barriers between zones
   for (int y = 0; y < 30; y++) {
-    if (!(zonesOpen & 1)) { Obj &b = m.add(SPR_W_BUSH_SPIKY, 30 * TILE + 8, (y + 1) * TILE, OK_BRAMBLE, 0, 0, 0, 0); b.a = 1; }
-    if (!(zonesOpen & 2)) { Obj &b = m.add(y % 2 ? SPR_W_CRYSTAL_PURPLE : SPR_W_ROCK_A, 14 * TILE + 8, (y + 1) * TILE, OK_BRAMBLE, 0, 0, 0, 0); b.a = 2; }
+    if (!(zonesOpen & 1)) { Obj &b = m.add(SPR_W_BUSH_SPIKY, ZONE_X0[0] * TILE + 8, (y + 1) * TILE, OK_BRAMBLE, 0, 0, 0, 0); b.a = 1; }
+    if (!(zonesOpen & 2)) { Obj &b = m.add(y % 2 ? SPR_W_CRYSTAL_PURPLE : SPR_W_ROCK_A, ZONE_X0[1] * TILE + 8, (y + 1) * TILE, OK_BRAMBLE, 0, 0, 0, 0); b.a = 2; }
+    if (!(zonesOpen & 4)) { Obj &b = m.add(y % 3 ? SPR_W_TREE_DEAD_B : SPR_W_ROCK_C, ZONE_X0[2] * TILE + 8, (y + 1) * TILE, OK_BRAMBLE, 0, 0, 0, 0); b.a = 3; }
   }
   // critters and decoration
   static const uint16_t SMALL[] = {SPR_W_FLOWER_PATCH, SPR_W_BUSH_SMALL, SPR_W_FLOWER_S, SPR_W_SPROUT_TINY, SPR_W_BUSH_S, SPR_W_ROCK_S, SPR_W_MUSHROOM_RED_T};
-  for (int k = 0; k < 50; k++) m.add(SMALL[r.next() % 7], 20 + (int)(r.next() % 740), 30 + (int)(r.next() % 440));
-  m.add(SPR_W_STATUE_PURPLE, 7 * TILE, 12 * TILE, OK_DECOR, 0, -1, 0, 0);
-  m.add(SPR_W_OBELISK, 4 * TILE, 20 * TILE, OK_DECOR, 0, -1, 0, 0);
-  m.add(SPR_W_SKULL_FLOWERS, 20 * TILE, 8 * TILE);
-  Obj &ex = m.add(NO_SPRITE, 47 * TILE + 4, FOREST_ENTRY.y + 16, OK_EXIT);
+  for (int k = 0; k < 66; k++) m.add(SMALL[r.next() % 7], 20 + (int)(r.next() % (m.w * TILE - 40)), 30 + (int)(r.next() % 440));
+  m.add(SPR_W_STATUE_PURPLE, 23 * TILE, 12 * TILE, OK_DECOR, 0, -1, 0, 0);
+  m.add(SPR_W_OBELISK, 20 * TILE, 20 * TILE, OK_DECOR, 0, -1, 0, 0);
+  m.add(SPR_W_SKULL_FLOWERS, 36 * TILE, 8 * TILE);
+  Obj &ex = m.add(NO_SPRITE, (m.w - 1) * TILE + 4, FOREST_ENTRY.y + 16, OK_EXIT);
   ex.a = MAP_GROUNDS; ex.hitW = 20; ex.hitH = 48;
   m.rebuildSolid();
 }

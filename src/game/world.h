@@ -1,11 +1,16 @@
 #pragma once
-// The three places: the keep's grounds, the shop inside the tower, and the forest.
+// The three places (the forest has four zones): the keep's grounds, the shop inside the tower, and the forest.
 // Each is a tile grid (16 px) of ground plus objects standing on it. Walking uses a breadth-first
 // path over the free tiles; the night's creatures follow a flow field toward the keep door.
 #include "core.h"
 
-enum MapId : uint8_t { MAP_GROUNDS = 0, MAP_SHOP, MAP_FOREST, MAP_COUNT };
-enum Ground : uint8_t { G_GRASS = 0, G_GRASS_B, G_DIRT, G_SAND, G_COBBLE, G_COBBLE_B, G_FLOOR, G_WALL, G_SOIL, G_DARK };
+// MAP_AWAY is one slot shared by the places down the roads (the river, the fen) and through the portal
+// (the mid-realm): whichever you walk into is built there, so they cost no more memory however many there are.
+enum MapId : uint8_t { MAP_GROUNDS = 0, MAP_SHOP, MAP_FOREST, MAP_AWAY, MAP_COUNT };
+enum AwayId : uint8_t { AW_NONE = 0, AW_RIVER, AW_FEN, AW_REALM };
+enum Ground : uint8_t { G_GRASS = 0, G_GRASS_B, G_DIRT, G_SAND, G_COBBLE, G_COBBLE_B, G_FLOOR, G_WALL, G_SOIL, G_DARK,
+                       G_WATER,   // river and fen pools: solid
+                       G_VOID };  // the mid-realm's nothing between the paths: solid
 enum ObjKind : uint8_t {
   OK_DECOR = 0,   // just stands there (may be solid)
   OK_NODE,        // forest find: a = NODES index, b = node slot (regrowth)
@@ -13,10 +18,16 @@ enum ObjKind : uint8_t {
   OK_DOOR,        // into the tower
   OK_EXIT,        // to another map: a = map, b = arrival spot
   OK_SHELF,       // shop shelf: a = shelf index
-  OK_CAULDRON, OK_COUNTER, OK_BED, OK_BOOKCASE, OK_WELL, OK_PORTAL, OK_BRAMBLE, OK_SIGN, OK_MARKET, OK_GREENHOUSE
+  OK_CAULDRON, OK_COUNTER, OK_BED, OK_BOOKCASE, OK_WELL, OK_PORTAL, OK_BRAMBLE, OK_SIGN, OK_MARKET, OK_GREENHOUSE,
+  OK_LOG,         // spawn log by the garden: a = log index
+  OK_NPC,         // the Hermit: a = which
+  OK_RIFT,        // the mid-realm: the way down
+  OK_CACHE,       // the mid-realm: something left behind. a = opened
+  OK_GLIMMER,     // the mid-realm: what you lost when you fell
+  OK_WAYSTONE     // the mid-realm: decoration at depths you can start from
 };
 
-#define MAX_TW 48
+#define MAX_TW 64
 #define MAX_TH 30
 #define MAX_OBJ 320
 
@@ -66,12 +77,19 @@ void buildFlow(const Map &m, int gx, int gy, const uint8_t *extraCost, uint16_t 
 struct Spot { int16_t x, y; };
 extern const Spot KEEP_DOOR, ROAD_IN, PATH_TURN, FOREST_EXIT, GROUNDS_FROM_FOREST, GROUNDS_FROM_SHOP;
 extern const Spot SHOP_DOOR, SHOP_SERVE, SHOP_CUSTOMER, SHOP_BED, FOREST_ENTRY;
+extern const Spot GROUNDS_ROAD_W, GROUNDS_ROAD_E, RIVER_ENTRY, FEN_ENTRY, HERMIT_POS, RIVER_JETTY, PORTAL_SPOT;
 extern const Spot SHELF_POS[6];
 extern const Spot NIGHT_SPAWN[3];
 extern const Spot MARKET_POS;
 Spot plotPos(int i);   // top-left of a 2x2-tile garden plot
 #define MAX_PLOTS 12
 
-void buildGrounds(Map &m, int plots);
+void buildGrounds(Map &m, int plots, int logs);
+Spot logPos(int i);   // feet of spawn log i
 void buildShop(Map &m, int shelves);
 void buildForest(Map &m, int zonesOpen);
+// the away places (away.cpp)
+void buildRiver(Map &m);
+void buildFen(Map &m);
+void buildRealm(Map &m, int depth, uint32_t seed, Spot &entry, Spot &rift);
+int forestZone(int tx);   // which forest zone a column is in (0 the edge .. 3 the barrow downs)

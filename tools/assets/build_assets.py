@@ -88,9 +88,29 @@ def main():
         im = Image.open(os.path.join(EX, 'chars', f'c{i:03d}.png')).convert('RGBA')
         sprites.append(('ch_' + name, shrink(im, C.BIG.get(name, C.CHAR_SCALE))))
         sprites.append(('pt_' + name, shrink(im, box=(52, 64))))
+    PACK = os.path.join(ROOT, 'art', 'pack', 'sprites')
+    PCH = os.path.join(ROOT, 'art', 'chars')   # the pack characters used (copied, like art/items)
+    for (folder, i), (name, sc) in C.PACK_CHARS.items():
+        fn = f'{folder}_{i:03d}.png'
+        if os.path.isdir(os.path.join(PACK, folder)):
+            os.makedirs(PCH, exist_ok=True)
+            Image.open(os.path.join(PACK, folder, fn)).save(os.path.join(PCH, fn))
+        im = Image.open(os.path.join(PCH, fn)).convert('RGBA')
+        sprites.append(('ch_' + name, shrink(im, sc)))
+        sprites.append(('pt_' + name, shrink(im, box=(52, 64))))
+    world_src = {}
     for i, (name, sc) in C.WORLD.items():
         im = Image.open(os.path.join(EX, 'world', f'w{i:03d}.png')).convert('RGBA')
+        world_src[name] = (im, sc)
         sprites.append(('w_' + name, shrink(im, sc)))
+    for name, (src, hue, bright) in C.DERIVED.items():
+        im, sc = world_src[src]
+        a = np.array(im).astype(np.float32)
+        hsv = np.array(Image.fromarray(a[..., :3].astype(np.uint8)).convert('HSV')).astype(np.float32)
+        if hue: hsv[..., 0] = (hsv[..., 0] + hue * 255 / 360) % 255; hsv[..., 1] = np.maximum(hsv[..., 1], 90)
+        rgb = np.array(Image.fromarray(hsv.astype(np.uint8), 'HSV').convert('RGB')).astype(np.float32) * bright
+        out = np.dstack([np.clip(rgb, 0, 255), a[..., 3]]).astype(np.uint8)
+        sprites.append(('w_' + name, shrink(Image.fromarray(out, 'RGBA'), sc)))
     sheet = np.array(Image.open(os.path.join(ROOT, 'art', 'reference', 'cozy_world_tileset_concept.png')).convert('RGB'))
     fg = np.load(os.path.join(EX, 'world_fg.npy'))
     for name, ((x0, y0, x1, y1), sc) in C.RECTS.items():
