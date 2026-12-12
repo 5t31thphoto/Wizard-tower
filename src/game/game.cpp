@@ -71,7 +71,7 @@ void Game::newGame() {
   s.nShelves = 3;
   for (int i = 0; i < MAX_PLOTS; i++) s.plots[i].crop = 255;
   for (int i = 0; i < MAX_LOGS; i++) s.logs[i].crop = 255;
-  s.away.init = 1;
+  s.away.init = 1; s.away.flags |= 2;   // a new game has nothing to catch up on
   for (int i = 0; i < 6; i++) s.shelves[i].item = 0;
   // what the wizard starts with
   s.inv[IT_TWIGS] = 4; s.inv[IT_LOG] = 2; s.inv[IT_SAGE] = 3; s.inv[IT_REDBERRY] = 2; s.inv[IT_APPLE] = 2;
@@ -207,6 +207,24 @@ static void fromV5(const v5::Save &o, Save &n) {
   for (int i = 0; i < MAX_LOGS; i++) n.logs[i].crop = 255;
 }
 
+// A save from before 0.7 missed the level-ups that would have taught the new recipes, and it may
+// lean on equipment that's now under a dust sheet. Put that right once, the first time it's loaded.
+void Game::catchUp() {
+  if (s.away.flags & 2) return;
+  s.away.flags |= 2;
+  int first = RECIPE_COUNT;
+  for (int r = 0; r < RECIPE_COUNT; r++) if (RECIPES[r].out == IT_TRAVELSALVE) { first = r; break; }
+  int taught = 0;
+  for (int r = first; r < RECIPE_COUNT; r++)
+    if (!knowsRecipe(r) && RECIPES[r].minLevel <= s.level) { learnRecipe(r); learn(RECIPES[r].out); taught++; }
+  // anything you could already make stays makeable: if you knew a still or athanor recipe, it's set up
+  bool still = false, furnace = false;
+  for (int r = 0; r < first; r++) if (knowsRecipe(r)) { still |= RECIPES[r].station == ST_STILL; furnace |= RECIPES[r].station == ST_ATHANOR; }
+  if (still) s.research[RS_CAULDRON] = 1;
+  if (furnace) s.research[RS_FURNACE] = 1;
+  if (taught) { char b[64]; snprintf(b, sizeof(b), "Caught up: %d new recipes in the grimoire.", taught); toast(b); }
+}
+
 bool Game::loadGame() {
   static Save t;   // static: two copies of the save are too much for the stack on the device
   memset(&t, 0, sizeof(t));
@@ -223,6 +241,7 @@ bool Game::loadGame() {
   }
   s = t;
   awayInit();
+  catchUp();
   rebuildMaps();
   cur = MAP_SHOP;
   wiz = Walker();
@@ -241,6 +260,9 @@ void Game::rebuildMaps() {
   int plots = s.nPlots;
   buildGrounds(maps[MAP_GROUNDS], plots, s.research[RS_CELLAR] ? 6 : (s.research[RS_LOGS] ? 3 : 0));
   buildShop(maps[MAP_SHOP], s.nShelves);
+  buildStudy(maps[MAP_STUDY]);
+  buildLab(maps[MAP_LAB]);
+  buildQuarters(maps[MAP_QUARTERS]);
   int zones = (s.research[RS_DEEPWOOD] ? 1 : 0) | (s.research[RS_HOLLOW] ? 2 : 0) | (s.research[RS_BARROW] ? 4 : 0);
   buildForest(maps[MAP_FOREST], zones);
   // night lanterns around the keep once bought
@@ -431,10 +453,13 @@ void Game::update(float dt) {
   if (realm) return;
   updateVisitors(dt);
   // brews finish
-  static bool readyTold = false;
-  if (s.brewItem && brewReady()) {
-    if (!readyTold) { toast("The cauldron has done its work.", ITEMS[s.brewItem].sprite); plat::sound(SND_BREW); readyTold = true; }
-  } else readyTold = false;
+  static const char *DONE[ST_COUNT] = {"The cauldron has done its work.", "", "The still has run clear.", "The athanor's work is done."};
+  for (int st = 0; st < ST_COUNT; st++) {
+    if (st == ST_BENCH) continue;
+    if (stationItem(st) && stationReady(st)) {
+      if (!readyTold[st]) { toast(DONE[st], ITEMS[stationItem(st)].sprite); plat::sound(SND_BREW); readyTold[st] = true; }
+    } else readyTold[st] = false;
+  }
   static float saveT = 0;
   saveT += dt;
   if (saveT > 45) { saveT = 0; saveGame(); }

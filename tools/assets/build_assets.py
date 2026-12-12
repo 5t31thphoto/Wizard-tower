@@ -16,6 +16,35 @@ ITEMS_DIR = os.path.join(ROOT, 'art', 'items')   # the item icons used (copied f
 GEN = os.path.join(ROOT, 'src', 'gen')
 
 
+def stairs_up():
+    """A wooden stair climbing the back wall to a dark landing (drawn here: the pack has none)."""
+    from PIL import ImageDraw
+    im = Image.new('RGBA', (52, 76), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle([24, 0, 51, 22], fill=(28, 20, 30, 255))                 # the opening above
+    d.rectangle([24, 0, 51, 2], fill=(70, 52, 44, 255))
+    for k in range(7):                                                    # treads, from the bottom up
+        x0 = 2 + k * 7; y0 = 70 - k * 9
+        d.rectangle([x0, y0 - 9, x0 + 22, y0], fill=(96, 62, 38, 255))
+        d.rectangle([x0, y0 - 9, x0 + 22, y0 - 7], fill=(150, 104, 62, 255))
+        d.rectangle([x0, y0 - 1, x0 + 22, y0], fill=(58, 38, 26, 255))
+    d.line([(1, 75), (47, 12)], fill=(60, 40, 28, 255), width=3)          # the stringer and a rail
+    d.line([(10, 52), (50, 0)], fill=(120, 80, 48, 255), width=2)
+    for k in range(4): d.line([(12 + k * 11, 50 - k * 14), (12 + k * 11, 60 - k * 14)], fill=(120, 80, 48, 255), width=1)
+    return im
+
+def stairs_down():
+    """A stairwell in the floor, steps going down into the warm dark, a low rail round it."""
+    from PIL import ImageDraw
+    im = Image.new('RGBA', (48, 36), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rectangle([2, 6, 45, 35], fill=(70, 46, 30, 255))
+    d.rectangle([5, 9, 42, 35], fill=(24, 16, 18, 255))
+    for k in range(4):
+        y = 12 + k * 6; c = 110 - k * 22
+        d.rectangle([7, y, 40, y + 3], fill=(c, int(c * 0.66), int(c * 0.42), 255))
+    d.rectangle([0, 0, 2, 34], fill=(110, 74, 44, 255)); d.rectangle([45, 0, 47, 34], fill=(110, 74, 44, 255))
+    d.rectangle([0, 0, 47, 2], fill=(140, 96, 58, 255))
+    return im
+
 def shrink(img, scale=None, box=None):
     """RGBA downscale with clean edges: colour averaged over opaque pixels only, alpha thresholded."""
     w, h = img.size
@@ -98,6 +127,16 @@ def main():
         im = Image.open(os.path.join(PCH, fn)).convert('RGBA')
         sprites.append(('ch_' + name, shrink(im, sc)))
         sprites.append(('pt_' + name, shrink(im, box=(52, 64))))
+    for (folder, i), (name, wpx) in C.PACK_PROPS.items():
+        fn = f'{folder}_{i:03d}.png'
+        PDIR = os.path.join(ROOT, 'art', 'props')
+        if os.path.isdir(os.path.join(PACK, folder)):
+            os.makedirs(PDIR, exist_ok=True)
+            Image.open(os.path.join(PACK, folder, fn)).save(os.path.join(PDIR, fn))
+        im = Image.open(os.path.join(PDIR, fn)).convert('RGBA')
+        sprites.append(('w_' + name, shrink(im, box=(wpx, 999))))
+    sprites.append(('w_stairs_up', stairs_up()))
+    sprites.append(('w_stairs_down', stairs_down()))
     world_src = {}
     for i, (name, sc) in C.WORLD.items():
         im = Image.open(os.path.join(EX, 'world', f'w{i:03d}.png')).convert('RGBA')

@@ -1,3 +1,64 @@
+Wizard's Keep - Checkpoint 0.7.1 "Up the Stairs" (2026-12-12)
+
+NOTHING TO DELETE. New folder: art/props (the pack furniture in use, copied like art/items).
+REPLACE THE SD FILE: copy the new sd/wizkeep/sprites.z to the card (new furniture, stairs, palisade).
+SAVES: 0.4 to 0.7 saves load. No new save version (the still and athanor use spare room).
+
+The tower has floors now
+- Ground floor, the shop: counter, shelves, a curio cabinet, the door, and a notice board with a
+  note pinned up for every errand you've taken on (tap it for your quests). Stairs up at the back
+  right, stairs down at the back left, the same in every room.
+- First floor, the study: the bookcase (studies), the desk with the journal open on it, the
+  scrying crystal (the night page), the armillary (the Orrery, later), an armchair.
+- Top floor, the laboratory: the cauldron, the workbench, the still and the athanor, and the
+  spire's focus in the middle of the floor.
+- Below the shop, the quarters: the bed, the hearth, a chair by the fire, and the keepsake shelf.
+  You wake here now.
+
+The lab
+- Every recipe has its place: brews in the cauldron; snares, charms, wards, posts, boxes and lamps
+  made by hand at the workbench (no waiting on a fire, but it takes your time); anything distilled
+  (aqua vitae, tinctures, bitters, cordials, laudanum, quintessence) through the still; the slow
+  fire work (sigils, seals, drinkable gold, the Red Stone, the homunculus) in the athanor.
+- The still and the athanor work alongside the cauldron: three things on the go at once.
+- The still and the athanor start under dust sheets. Tapping one tells you which study uncovers
+  it. The Twin Retort (now level 2, 80 gold, 2 amber) sets up the still; The Athanor (level 8,
+  220 gold, 2 salamander embers) lights the furnace. The old Athanor study, "every brew makes one
+  more", is now called The Slow Fire and needs the athanor first.
+- Aqua Vitae is a level 2 recipe now, since it needs the still.
+- Experiments work at every station. Find something that belongs elsewhere and the wizard says
+  so ("It wants the still"), and the recipe is still written down.
+- Fixed: with more than 32 recipes known, the recipe list could write past its end.
+
+The journal's first page: Notes
+- The wizard's notes to himself, worked out from where you are: what's finished upstairs, who's
+  waiting, which equipment a recipe you know needs and which study uncovers it, errands and their
+  deadlines, what the portal still wants, and what the next level brings.
+
+The night
+- The Spire (study, level 10, 300 gold, 1 star-iron): wakes the focus in the lab, and the tower
+  itself throws lightning at whatever's nearest the door. Tap the focus to charge it further:
+  Forked Bolt (12), Chain Lightning (15), Thunderclap (20, stuns), Storm Crown (24, two bolts).
+  No turrets: a bolt from the roof.
+- Greater Works (study, level 11): three of a kind at full strength fuse into one, on the tile
+  you tapped. Hits far harder, reaches further, one spot instead of three. Each has its own
+  name: the Blackthorn Tangle, Kenaz Circle, the Great Herm, Rime Spire, Rowan Hedge, Fairy Ring,
+  Lych Gate, Barrow Captain.
+- Traps look like traps: the snare is a loop of blackthorn laid flat on the path, not a bush;
+  the palisade is a stake fence, not a crate.
+
+Old saves catch up (0.7.1b)
+- The first time a save from before 0.7 is loaded, it learns every 0.7 recipe at or below its
+  level (the level-ups it had already passed), and if it already knew a still or athanor recipe,
+  that equipment comes already set up, so nothing you could make before is taken away. A toast
+  says how many recipes were added. It happens once; new games skip it.
+
+Checks: dialogue_check 0 problems, reach_check 0 problems (it now knows the still and athanor have
+to be studied first), scripted walkthroughs of every room, the stations, the notes page, fusing
+three wards and the spire at rank 3, under ASan/UBSan. The full soak was not run.
+
+------------------------------------------------------------------------------------------------
+
 Wizard's Keep - Checkpoint 0.7.0 "The Lost and Found" (2026-12-12)
 
 NOTHING TO DELETE: every change is a new or replaced file. New folder: art/chars (the pack

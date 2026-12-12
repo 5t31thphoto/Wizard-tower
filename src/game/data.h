@@ -55,7 +55,9 @@ extern const ItemDef ITEMS[IT_COUNT];
 extern const char *const ITEM_NOTES[IT_COUNT];   // the grimoire: longer notes, in plain words
 
 // ---------------- recipes (cauldron) ----------------
-struct Recipe { uint8_t out, outN; uint8_t in[3]; uint8_t inN[3]; uint8_t minLevel; uint16_t minutes; };
+// where a thing is made (0.7.1): the cauldron and the bench from the start; the still and the athanor are uncovered by study
+enum Station : uint8_t { ST_CAULDRON = 0, ST_BENCH, ST_STILL, ST_ATHANOR, ST_COUNT };
+struct Recipe { uint8_t out, outN; uint8_t in[3]; uint8_t inN[3]; uint8_t minLevel; uint16_t minutes; uint8_t station; };
 extern const Recipe RECIPES[];
 extern const int RECIPE_COUNT;
 
@@ -130,6 +132,11 @@ struct DefenceDef {
 };
 #define DEF_MAX_LEVEL 4   // the fourth level needs The Wardwright's Art (Game::defMaxLevel)
 extern const DefenceDef DEFENCES[DF_COUNT];
+extern const char *const GREATER_NAME[DF_COUNT];   // what three of a kind become, fused (0.7.1)
+#define GREATER_LEVEL 5
+// the spire: the tower's own lightning, rank by rank (0.7.1)
+struct SpireRank { const char *name, *desc; uint16_t gold; uint8_t item, itemN, minLevel; uint8_t hops; float rate; bool stun; uint8_t bolts; };
+extern const SpireRank SPIRE[6];   // [0] unused; ranks 1..5
 
 enum SpellId : uint8_t { SP_FIREBALL = 0, SP_FROST, SP_LIGHTNING, SP_FAMILIAR, SP_COUNT };
 struct SpellDef { const char *name; uint8_t mana; float cooldown; const char *desc; uint16_t icon; };
@@ -147,6 +154,9 @@ enum ResearchId : uint8_t { RS_PLOTS = 0, RS_SHELVES, RS_WALLS, RS_CAULDRON, RS_
                             RS_HALCYON, RS_BOGFORGE, RS_SANCTUS, RS_NIGHTLENS, RS_NIGHTHEART,
                             // added in 0.7
                             RS_STILLROOM, RS_LOSTFOUND, RS_ORRERY, RS_FETCH,
+                            RS_FURNACE,   // 0.7.1: uncovers the athanor in the lab
+                            RS_SPIRE,     // 0.7.1: wakes the tower's focus; its value is the spire's rank (1-5)
+                            RS_GREATER,   // 0.7.1: three fully raised defences of a kind fuse into one
                             RS_COUNT };
 // the studies you can keep taking (research[] holds the rank)
 inline bool researchRepeats(int r) { return r == RS_R_WAND || r == RS_R_WALLS || r == RS_R_NAME; }

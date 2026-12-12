@@ -40,16 +40,54 @@ int Game::nearestEnemy(float x, float y, float range, int except) const {
 
 static float defX(const DefState &d) { return d.tx * TILE + 8.0f; }
 static float defY(const DefState &d) { return d.ty * TILE + 14.0f; }
-static float lvlMul(const DefState &d) { return 1.0f + 0.6f * (d.level - 1); }
+static float lvlMul(const DefState &d) { return d.level >= GREATER_LEVEL ? 6.0f : 1.0f + 0.6f * (d.level - 1); }
+static float lvlRate(const DefState &d) { return d.level >= GREATER_LEVEL ? 0.45f : 1.0f - 0.15f * (d.level - 1); }
 
 float Game::defRange(const DefState &d) const {
   const DefenceDef &dd = DEFENCES[d.type];
+  if (d.level >= GREATER_LEVEL) return dd.kind == DK_TOWER ? dd.range * 1.4f + 30 : dd.range * 2.0f;
   return dd.range + (dd.kind == DK_TOWER ? 10.0f * (d.level - 1) : 0);
 }
 
 int Game::defAt(int tx, int ty) const {
   for (int i = 0; i < s.nDefs; i++) if (s.defs[i].tx == tx && s.defs[i].ty == ty) return i;
   return -1;
+}
+
+// three of a kind at full strength fuse into one greater work, in place of the one you tapped
+int Game::mergePartners(int d, int out[2]) const {
+  if (!s.research[RS_GREATER]) return 0;
+  const DefState &me = s.defs[d];
+  if (me.level != defMaxLevel()) return 0;
+  int n = 0; float best[2] = {1e9f, 1e9f};
+  for (int i = 0; i < s.nDefs; i++) {
+    if (i == d || s.defs[i].type != me.type || s.defs[i].level != defMaxLevel()) continue;
+    float dd = (float)((s.defs[i].tx - me.tx) * (s.defs[i].tx - me.tx) + (s.defs[i].ty - me.ty) * (s.defs[i].ty - me.ty));
+    if (dd < best[0]) { best[1] = best[0]; out[1] = out[0]; best[0] = dd; out[0] = i; n = n < 2 ? n + 1 : 2; }
+    else if (dd < best[1]) { best[1] = dd; out[1] = i; n = n < 2 ? n + 1 : 2; }
+  }
+  return n >= 2 ? 2 : 0;
+}
+void Game::mergeDefence(int d) {
+  int p[2];
+  if (!mergePartners(d, p)) return;
+  DefState &me = s.defs[d];
+  int ty = me.type, tx = me.tx, tty = me.ty;
+  addFx(FX_RING, tx * TILE + 8, tty * TILE + 8, 0xFFE0, nullptr, 0.9f);
+  for (int k = 0; k < 2; k++) addFx(FX_BOLT_LINE, s.defs[p[k]].tx * TILE + 8, s.defs[p[k]].ty * TILE + 4, 0xFFE0, nullptr, 0.4f, tx * TILE + 8, tty * TILE + 4);
+  // take the two partners away (the higher index first, so the lower one doesn't move)
+  int a = p[0] > p[1] ? p[0] : p[1], b = p[0] > p[1] ? p[1] : p[0];
+  const int gone[2] = {a, b};
+  for (int r : gone) { for (int i = r; i + 1 < s.nDefs; i++) { s.defs[i] = s.defs[i + 1]; defRt[i] = defRt[i + 1]; } s.nDefs--; }
+  for (int i = 0; i < s.nDefs; i++) if (s.defs[i].type == ty && s.defs[i].tx == tx && s.defs[i].ty == tty) {
+    s.defs[i].level = GREATER_LEVEL;
+    if (DEFENCES[ty].kind == DK_BLOCK) s.defs[i].hp = (int16_t)(DEFENCES[ty].hp * 6);
+    selDef = i;
+  }
+  char b2[64]; snprintf(b2, sizeof(b2), "Three became one: %s", GREATER_NAME[ty]);
+  toast(b2);
+  plat::sound(SND_LEVEL);
+  rebuildFlow();
 }
 
 int Game::upgradeCost(int d) const {
@@ -398,9 +436,47 @@ void Game::castSpell(int sp, float wx, float wy) {
   }
 }
 
+// ------------------------------------------------------------------ the spire
+// The tower's own lightning: from the roof to whatever's nearest the door, leaping on from there.
+static const float SPIRE_X = 322, SPIRE_Y = 50;
+void Game::updateSpire(float dt) {
+  int rank = clampi(s.research[RS_SPIRE], 0, 5);
+  if (!rank) return;
+  const SpireRank &R = SPIRE[rank];
+  spireT -= dt;
+  if (spireT > 0) return;
+  for (int bolt = 0; bolt < R.bolts; bolt++) {
+    // the one nearest the door (the second bolt takes the next nearest)
+    int t = -1; float bd = 1e18f;
+    for (int i = 0; i < 64; i++) {
+      if (!en[i].alive || i == spireLast) continue;
+      float d = dist2(en[i].x, en[i].y, KEEP_DOOR.x, KEEP_DOOR.y);
+      if (d < bd && d < 260.0f * 260.0f) { bd = d; t = i; }
+    }
+    if (t < 0) { spireT = 0.5f; return; }
+    spireLast = t;
+    float px = SPIRE_X + (bolt ? 14 : 0), py = SPIRE_Y;
+    int dmg = 24 + s.level * 2;
+    for (int hop = 0; hop < R.hops && t >= 0; hop++) {
+      Enemy &e = en[t];
+      addFx(FX_BOLT_LINE, px, py, 0xBFFF, nullptr, 0.35f, e.x, e.y - 10);
+      px = e.x; py = e.y - 10;
+      if (R.stun) e.frozenT = fmaxf(e.frozenT, ENEMIES[e.def].boss ? 0.4f : 1.0f);
+      hurtEnemy(t, (float)dmg, false);
+      t = nearestEnemy(px, py, 70, t);
+    }
+  }
+  spireLast = -1;
+  spireFlash = 0.25f;
+  plat::sound(SND_SPELL);
+  spireT = R.rate;
+}
+
 // ------------------------------------------------------------------ the night's frame
 void Game::updateNight(float dt) {
   Map &m = maps[MAP_GROUNDS];
+  if (nightPhase == 1) updateSpire(dt);
+  if (spireFlash > 0) spireFlash -= dt;
   // the wizard
   if (downT > 0) {
     downT -= dt;
@@ -612,7 +688,7 @@ void Game::updateNight(float dt) {
     rt.cool -= dt;
     if (nightPhase != 1) continue;
     float x = defX(df), y = defY(df), mul = lvlMul(df), range = defRange(df);
-    float rate = dd.rate * (1.0f - 0.15f * (df.level - 1));
+    float rate = dd.rate * lvlRate(df);
     switch (df.type) {
       case DF_SNARE:
         if (rt.cool > 0) break;
@@ -796,6 +872,7 @@ void Game::endNight() {
     else toast("The way stayed shut. It will take another Black Mirror.");
   }
   if (s.brewItem) { s.brewDay = s.day; s.brewMin = 0; }   // brews finish overnight
+  for (int k = 0; k < 2; k++) if (s.away.slotItem[k]) { s.away.slotDay8[k] = (uint8_t)s.day; s.away.slotMin[k] = 0; }
   placing = 0; spellArmed = -1; selDef = -1;
   panel = P_SUMMARY;
   plat::sound(breached ? SND_FAIL : SND_DAWN);

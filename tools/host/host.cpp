@@ -166,6 +166,8 @@ int main(int argc, char **argv) {
         if (game.night) game.rebuildFlow();
       }
       else if (w == "deflevel") { if (game.s.nDefs) game.s.defs[game.s.nDefs - 1].level = (uint8_t)v; }
+      else if (w == "spire") { game.s.research[RS_SPIRE] = (uint8_t)v; }
+      else if (w == "merge") { game.mergeDefence(v); }
       else if (w == "seldef") { game.selDef = v; game.panel = P_TOWER; }
       else if (w == "phase") { game.nightPhase = v; }
       else if (w == "startwave") { game.startWave(); }

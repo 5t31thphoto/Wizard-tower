@@ -144,6 +144,18 @@ PACK_CHARS = {
     ('chars_creatures', 89): ('neeps', 0.13), ('chars_creatures', 90): ('dilly', 0.20), ('chars_creatures', 91): ('winding_sheet', 0.21),
     ('chars_creatures', 99): ('florian', 0.13), ('chars_creatures', 100): ('knocker', 0.15),
 }
+# 0.7.1: furniture for the tower's rooms, from the pack's interior folder: (folder, index) -> (name, width in px)
+PACK_PROPS = {
+    ('env_interior', 8): ('hearth', 58), ('env_interior', 9): ('shelf_jars', 40), ('env_interior', 11): ('cauldron_bench', 66),
+    ('env_interior', 12): ('desk_book', 54), ('env_interior', 13): ('spire_focus', 34), ('env_interior', 17): ('armillary', 46),
+    ('env_interior', 19): ('athanor', 30), ('env_interior', 21): ('rug_round', 72), ('env_interior', 22): ('scrying', 32),
+    ('env_interior', 26): ('blue_fire', 32), ('env_interior', 30): ('rug_long', 76), ('env_interior', 35): ('bed_big', 42),
+    ('env_interior', 39): ('crystal_pillar', 26), ('env_interior', 42): ('shelf_potions_b', 40), ('env_interior', 45): ('curio_cabinet', 38),
+    ('env_interior', 46): ('lamp_pedestal', 24), ('env_interior', 51): ('workbench', 56), ('env_interior', 56): ('still_bench', 56),
+    ('env_interior', 69): ('rug_square', 54), ('env_interior', 97): ('chest_iron', 32), ('env_interior', 107): ('armchair', 30),
+    ('env_interior', 109): ('banner_moon', 22), ('env_interior', 40): ('planter', 36),
+    ('env_misc', 17): ('palisade', 22),
+}
 # 0.7: world sprites made by recolouring another: name -> (source name, hue shift degrees, brightness)
 DERIVED = {'stump_bog': ('stump', 0, 0.35), 'mushroom_lilac': ('mushroom_pale', 270, 1.0)}
 # ground textures: name -> world index or rect, plus darkening

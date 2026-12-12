@@ -77,6 +77,9 @@ int main() {
       for (int r = 0; r < RECIPE_COUNT; r++) {
         const Recipe &rc = RECIPES[r];
         if (rc.minLevel > L + 1) continue;
+        // 0.7.1: the still and the athanor have to be uncovered by study first
+        if (rc.station == ST_STILL && !studied(RS_CAULDRON, L, got)) continue;
+        if (rc.station == ST_ATHANOR && !studied(RS_FURNACE, L, got)) continue;
         bool ok = true;
         for (int k = 0; k < 3; k++) if (rc.in[k] && !got[rc.in[k]]) ok = false;
         if (ok) got[rc.out] = true;

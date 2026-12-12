@@ -12,8 +12,11 @@ const Spot SHOP_DOOR = {168, 232};
 const Spot SHOP_SERVE = {168, 120};          // behind the counter
 const Spot SHOP_CUSTOMER = {168, 168};       // in front of it
 const Spot SHOP_BED = {40, 200};
+const Spot STAIRS_UP_FOOT = {256, 124};     // where you stand at the foot of a room's stairs up
+const Spot STAIRS_DOWN_FOOT = {48, 138};    // and at the top of its stairs down
+const Spot QUARTERS_BED = {96, 176};
 const Spot FOREST_ENTRY = {1000, 248};   // 16 tiles further east since the barrow downs were added west
-const Spot SHELF_POS[6] = {{72, 84}, {128, 84}, {40, 150}, {40, 200}, {280, 172}, {280, 214}};
+const Spot SHELF_POS[6] = {{72, 84}, {128, 84}, {40, 176}, {40, 220}, {280, 172}, {280, 214}};
 // where the night comes from: in front of the portal (NW), the road from the west, the road from the east
 const Spot NIGHT_SPAWN[3] = {{56, 136}, {8, 352}, {632, 352}};
 const Spot MARKET_POS = {232, 328};
@@ -318,6 +321,78 @@ void buildGrounds(Map &m, int plots, int logs) {
 }
 
 // ------------------------------------------------------------------ the shop
+// stairs: up at the back right, down at the back left. a = the floor they go to
+static void addStairs(Map &m, bool up, uint8_t to) {
+  if (up) {
+    m.add(SPR_W_STAIRS_UP, 274, 100, OK_DECOR, -1, -2, 1, -1);
+    Obj &e = m.add(NO_SPRITE, 272, 98, OK_EXIT); e.a = to; e.b = 1; e.hitW = 48; e.hitH = 64;
+  } else {
+    m.add(SPR_W_STAIRS_DOWN, 30, 124);
+    Obj &e = m.add(NO_SPRITE, 30, 124, OK_EXIT); e.a = to; e.b = 0; e.hitW = 46; e.hitH = 34;
+  }
+}
+static void roomWalls(Map &m, uint8_t id) {
+  m.id = id; m.w = 20; m.h = 15; m.nObj = 0; m.indoor = true;
+  for (int i = 0; i < m.w * m.h; i++) m.ground[i] = G_FLOOR;
+  fillG(m, 0, 0, 19, 4, G_WALL);
+  fillG(m, 0, 0, 0, 14, G_WALL);
+  fillG(m, 19, 0, 19, 14, G_WALL);
+}
+
+// the study, first floor: the books, the journal on the desk, the scrying crystal, the armillary
+void buildStudy(Map &m) {
+  roomWalls(m, MAP_STUDY);
+  addStairs(m, true, MAP_LAB);
+  addStairs(m, false, MAP_SHOP);
+  m.add(SPR_W_RUG_ROUND, 164, 206);
+  m.add(SPR_W_BOOKCASE, 92, 92, OK_BOOKCASE, 0, -1, 0, -1);
+  m.add(SPR_W_SHELF_POTIONS_B, 134, 92, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_BANNER_MOON, 222, 60);
+  { Obj &o = m.add(SPR_W_ARMILLARY, 214, 112, OK_PROP, -1, -1, 0, -1); o.a = PA_ORRERY; }
+  { Obj &o = m.add(SPR_W_DESK_BOOK, 160, 160, OK_PROP, -1, -1, 1, -1); o.a = PA_JOURNAL; }
+  { Obj &o = m.add(SPR_W_SCRYING, 262, 176, OK_PROP, 0, -1, 0, -1); o.a = PA_NIGHT; }
+  m.add(SPR_W_ARMCHAIR, 70, 184, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_LAMP_PEDESTAL, 112, 150, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_POTTED_PLANT, 300, 232);
+  m.add(SPR_W_CANDELABRA, 30, 232, OK_DECOR, 0, -1, 0, -1);
+  m.rebuildSolid();
+}
+
+// the laboratory, the top of the tower: the cauldron, the bench, the still, the athanor, and the spire's focus
+void buildLab(Map &m) {
+  roomWalls(m, MAP_LAB);
+  addStairs(m, false, MAP_STUDY);
+  m.add(SPR_W_RUG_LONG, 160, 150);
+  m.add(SPR_W_SHELF_JARS, 86, 92, OK_DECOR, 0, -1, 0, -1);
+  { Obj &o = m.add(SPR_W_CAULDRON_BENCH, 156, 108, OK_CAULDRON, -2, -2, 1, -1); o.a = ST_CAULDRON; }
+  { Obj &o = m.add(SPR_W_ATHANOR, 236, 104, OK_STATION, 0, -2, 0, -1); o.a = ST_ATHANOR; }
+  m.add(SPR_W_SHELF_POTIONS_B, 284, 92, OK_DECOR, 0, -1, 0, -1);
+  { Obj &o = m.add(SPR_W_WORKBENCH, 84, 176, OK_STATION, -1, -1, 1, -1); o.a = ST_BENCH; }
+  { Obj &o = m.add(SPR_W_STILL_BENCH, 236, 176, OK_STATION, -1, -1, 1, -1); o.a = ST_STILL; }
+  { Obj &o = m.add(SPR_W_SPIRE_FOCUS, 160, 226, OK_PROP, 0, -1, 0, -1); o.a = PA_SPIRE; }
+  m.add(SPR_W_CRYSTAL_PILLAR, 300, 214, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_BLUE_FIRE, 24, 214, OK_DECOR, 0, -1, 0, -1);
+  m.rebuildSolid();
+}
+
+// the quarters, under the shop: the bed, the hearth, the chair, the keepsakes on their shelf
+void buildQuarters(Map &m) {
+  roomWalls(m, MAP_QUARTERS);
+  addStairs(m, true, MAP_SHOP);
+  m.add(SPR_W_RUG_ROUND, 176, 188);
+  m.add(SPR_W_RUG_SQUARE, 70, 214);
+  { Obj &o = m.add(SPR_W_HEARTH, 170, 108, OK_PROP, -1, -2, 1, -1); o.a = PA_HEARTH; }
+  { Obj &o = m.add(SPR_W_SHELF_JARS, 92, 92, OK_PROP, 0, -1, 0, -1); o.a = PA_KEEPSAKES; }
+  m.add(SPR_W_BANNER_MOON, 232, 60);
+  m.add(SPR_W_BED_BIG, 56, 186, OK_BED, 0, -1, 0, -1);
+  m.add(SPR_W_ARMCHAIR, 222, 146, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_CHEST_IRON, 296, 232, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_PLANTER, 300, 150, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_CANDELABRA, 128, 100, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_LANTERN_POTION, 140, 236);
+  m.rebuildSolid();
+}
+
 void buildShop(Map &m, int shelves) {
   m.id = MAP_SHOP; m.w = 20; m.h = 15; m.nObj = 0; m.indoor = true;
   for (int i = 0; i < m.w * m.h; i++) m.ground[i] = G_FLOOR;
@@ -326,21 +401,21 @@ void buildShop(Map &m, int shelves) {
   fillG(m, 19, 0, 19, 14, G_WALL);
   m.add(SPR_W_RUG_PURPLE, 168, 214);
   m.add(SPR_W_RUG_GREEN, 96, 150);
-  m.add(SPR_W_FRAMES, 176, 56);
+  // the notice board by the stairs: one note pinned up for each errand you've taken on (drawn in draw.cpp)
+  { Obj &nb = m.add(NO_SPRITE, 200, 62, OK_PROP); nb.a = PA_QUESTS; nb.hitW = 40; nb.hitH = 30; }
   m.add(SPR_W_BANNER_PURPLE_B, 216, 64);
-  Obj &bk = m.add(SPR_W_BOOKCASE, 26, 84, OK_BOOKCASE, 0, -1, 0, -1);
-  (void)bk;
   for (int i = 0; i < shelves && i < 6; i++) {
     uint16_t spr = i < 2 ? SPR_W_SHELF_POTIONS : SPR_W_SHELF_LADDER;
     Obj &o = m.add(spr, SHELF_POS[i].x, SHELF_POS[i].y, OK_SHELF, i < 2 ? -1 : 0, -1, i < 2 ? 1 : 0, -1);
     o.a = (int16_t)i;
   }
-  m.add(SPR_W_ALCHEMY_STATION, 262, 104, OK_CAULDRON, -2, -2, 2, -1);
+  addStairs(m, true, MAP_STUDY);
+  addStairs(m, false, MAP_QUARTERS);
   // the counter: three tables in a row
   for (int k = 0; k < 3; k++) m.add(SPR_W_TABLE_WOOD, 140 + k * 28, 152, OK_COUNTER, 0, -1, 0, -1);
   m.add(SPR_W_HOURGLASS, 196, 128);
-  m.add(SPR_W_BED_PURPLE, SHOP_BED.x, SHOP_BED.y + 30, OK_BED, 0, -1, 0, -1);
-  m.add(SPR_W_CANDELABRA, 300, 100, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_CURIO_CABINET, 300, 120, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_CANDELABRA, 230, 96, OK_DECOR, 0, -1, 0, -1);
   m.add(SPR_W_LANTERN_POTION, 120, 236);
   m.add(SPR_W_POTTED_PLANT, 220, 236);
   m.add(SPR_W_CHEST_BIG, 300, 236, OK_DECOR, -1, -1, 0, -1);

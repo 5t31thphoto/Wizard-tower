@@ -20,17 +20,30 @@ static void light(float r, float g, float b, float br, float sat) {
   }
 }
 
+// the blackthorn snare, drawn flat on the ground: a loop of thorny stems (and red when it bites)
+void snareMark(int cx, int cy, int r, bool hot) {
+  uint16_t stem = hot ? 0xF9A6 : rgb565(86, 58, 40), thorn = hot ? 0xFFE0 : rgb565(170, 150, 120);
+  gfx.ring(cx, cy, r, stem); gfx.ring(cx, cy, r - 1, stem);
+  for (int k = 0; k < 8; k++) {
+    float a = k * 0.785f + 0.3f;
+    int tx = cx + (int)(cosf(a) * r), ty = cy + (int)(sinf(a) * r * 0.7f);
+    gfx.fill(tx, ty - 1, 1, 3, thorn); gfx.fill(tx - 1, ty, 3, 1, thorn);
+  }
+}
+
 static int lastKey = -1;
 void Game::setLighting() {
   int key;
-  if (cur == MAP_SHOP && !night) key = 1000;
+  if (inTower(cur) && !night) key = 1000 + cur;
   else if (night) key = 2000 + (cur == MAP_FOREST ? 1 : 0);
   else if (cur == MAP_AWAY && awayKind == AW_REALM) key = 3000 + ((realmDepth - 1) / 5) % 4;
   else key = (int)(s.minute / 6) + (cur == MAP_FOREST ? 500 : 0) + (cur == MAP_AWAY && awayKind == AW_FEN ? 700 : 0) + (raining ? 300 : 0);
   if (key == lastKey) return;
   lastKey = key;
   darkOutside = false;
-  if (cur == MAP_SHOP && !night) { light(1.04f, 0.97f, 0.88f, 0.97f, 1.0f); return; }
+  if (cur == MAP_QUARTERS && !night) { light(1.06f, 0.92f, 0.78f, 0.92f, 0.95f); return; }   // firelight, no windows
+  if (cur == MAP_LAB && !night) { light(0.98f, 0.98f, 1.02f, 0.95f, 1.0f); return; }
+  if (inTower(cur) && !night) { light(1.04f, 0.97f, 0.88f, 0.97f, 1.0f); return; }
   if (night) { light(0.66f, 0.76f, 1.0f, 0.76f, 0.7f); darkOutside = true; return; }
   if (cur == MAP_AWAY && awayKind == AW_REALM) {
     // the mid-realm: always dusk, a different cast to each band of depths
@@ -83,7 +96,10 @@ static void wallTile(int x, int y, int tx, int ty, int mapH) {
   gfx.fill(x + ((ty & 1) ? 12 : 4), y + 8, 1, 7, mortar);
 }
 
-static bool isFlat(uint16_t spr) { return spr == SPR_W_RUG_PURPLE || spr == SPR_W_RUG_GREEN || spr == SPR_W_POND; }
+static bool isFlat(uint16_t spr) {
+  return spr == SPR_W_RUG_PURPLE || spr == SPR_W_RUG_GREEN || spr == SPR_W_POND || spr == SPR_W_STAIRS_DOWN ||
+         spr == SPR_W_RUG_ROUND || spr == SPR_W_RUG_LONG || spr == SPR_W_RUG_SQUARE;
+}
 
 static bool glows(uint16_t spr) {
   return spr == SPR_W_LANTERN_POST || spr == SPR_W_LANTERN_POST_C || spr == SPR_W_LAMP_POST_B || spr == SPR_W_POST_LAMP ||
@@ -176,10 +192,13 @@ void Game::drawWorld() {
         }
       }
     }
-  // the shop's back wall gets a few windows
-  if (cur == MAP_SHOP) {
+  // the shop's back wall gets a few windows; the study one, the lab a skylight's worth
+  if (cur == MAP_SHOP || cur == MAP_STUDY || cur == MAP_LAB) {
+    static const int WX[3][2] = {{88, 248}, {164, -1}, {104, 196}};
+    int row = cur == MAP_SHOP ? 0 : cur == MAP_STUDY ? 1 : 2;
     for (int k = 0; k < 2; k++) {
-      int wx = (k ? 248 : 88) - cx, wy = 14 - cy;
+      if (WX[row][k] < 0) continue;
+      int wx = WX[row][k] - cx, wy = 14 - cy;
       gfx.fill(wx, wy, 28, 34, lit(rgb565(40, 30, 50)));
       uint16_t sky = night ? rgb565(30, 40, 90) : (s.minute > 17 * 60 ? rgb565(250, 150, 90) : rgb565(150, 200, 240));
       gfx.fill(wx + 3, wy + 3, 22, 28, sky);
@@ -203,11 +222,20 @@ void Game::drawWorld() {
   if (cur == MAP_GROUNDS) {
     for (int k = 0; k < s.nDefs; k++) {
       DefState &d = s.defs[k];
+      if (d.type == DF_SNARE) {
+        // the snare: a loop of blackthorn laid flat on the path
+        int r = d.level >= GREATER_LEVEL ? 11 : 6;
+        snareMark(d.tx * TILE + 8 - cx, d.ty * TILE + 10 - cy, r, defRt[k].fireT > 0);
+        if (d.level >= GREATER_LEVEL && night) gfx.glow(d.tx * TILE + 8 - cx, d.ty * TILE + 10 - cy, 16, 255, 210, 90, 40);
+        else for (int l = 1; l < d.level; l++) gfx.fill(d.tx * TILE - cx + 3 + l * 4, d.ty * TILE - cy + 15, 3, 2, ui::GOLD);
+        continue;
+      }
       if (d.type != DF_FIRERUNE) continue;
       int x = d.tx * TILE - cx, y = d.ty * TILE - cy;
       bool off = defRt[k].frozenT > 0;
       uint16_t c = off ? 0x6182 : (defRt[k].fireT > 0 ? 0xFFE0 : 0xFC60);
       gfx.ring(x + 8, y + 10, 6, c); gfx.ring(x + 8, y + 10, 4, c);
+      if (d.level >= GREATER_LEVEL) { gfx.ring(x + 8, y + 10, 11, c); gfx.ring(x + 8, y + 10, 9, c); }
       gfx.line(x + 4, y + 10, x + 12, y + 10, c); gfx.line(x + 8, y + 6, x + 8, y + 14, c);
       if (!off && night) gfx.glow(x + 8, y + 10, 10, 255, 120, 30, 60);
       for (int l = 1; l < d.level; l++) gfx.fill(x + 3 + l * 4, y + 15, 3, 2, ui::GOLD);
@@ -251,7 +279,7 @@ void Game::drawWorld() {
   if (cur == MAP_SHOP && fetchActive()) items[n++] = {(int16_t)SHOP_SERVE.y, D_WIZ, 1};   // the fetch behind the counter
   if (cur == MAP_GROUNDS || wild) {
     for (int i = 0; i < 64; i++) if (en[i].alive) items[n++] = {(int16_t)en[i].y, D_EN, (int16_t)i};
-    if (cur == MAP_GROUNDS) for (int i = 0; i < s.nDefs; i++) if (s.defs[i].type != DF_FIRERUNE) items[n++] = {(int16_t)(s.defs[i].ty * TILE + 14), D_DEF, (int16_t)i};
+    if (cur == MAP_GROUNDS) for (int i = 0; i < s.nDefs; i++) if (s.defs[i].type != DF_FIRERUNE && s.defs[i].type != DF_SNARE) items[n++] = {(int16_t)(s.defs[i].ty * TILE + 14), D_DEF, (int16_t)i};
     for (int i = 0; i < 40; i++) if (pk[i].alive) items[n++] = {(int16_t)pk[i].y, D_PICK, (int16_t)i};
     if (familiarT > 0) items[n++] = {(int16_t)famY, D_FAM, 0};
   }
@@ -262,6 +290,23 @@ void Game::drawWorld() {
       case D_OBJ: {
         Obj &o = m.objs[it.i];
         int x = o.x - cx, y = o.y - cy;
+        if (o.kind == OK_EXIT && inTower(cur) && inTower(o.a) && o.a != MAP_GROUNDS) {
+          // the stairs: a small chevron saying which way they go
+          bool up = towerFloor(o.a) > towerFloor(cur);
+          int bob = (int)(sinf(tsec * 4) * 2), ax = up ? x - 18 : x, ay = up ? y - 70 : y - 40;
+          for (int r = 0; r < 4; r++) gfx.fill(ax - r, ay + (up ? r : -r) + bob, r * 2 + 1, 1, 0xFFE0);
+          break;
+        }
+        if (o.kind == OK_PROP && o.a == PA_QUESTS) {
+          // the notice board: a note pinned up for every errand on the go
+          gfx.fill(x - 18, y - 26, 36, 24, lit(rgb565(96, 64, 40)));
+          gfx.rect(x - 18, y - 26, 36, 24, lit(rgb565(60, 38, 24)));
+          int k = 0;
+          for (int q = 1; q < QUEST_COUNT && k < 4; q++) if (s.quests[q].state == 1) { gfx.fill(x - 15 + k * 8, y - 23 + (k & 1) * 4, 7, 9, lit(rgb565(236, 226, 196))); gfx.fill(x - 12 + k * 8, y - 23 + (k & 1) * 4, 2, 2, 0xF800); k++; }
+          if (s.away.jobState == 1 && k < 4) { gfx.fill(x - 15 + k * 8, y - 23, 7, 9, lit(rgb565(220, 230, 200))); k++; }
+          if (!k) gfx.fill(x - 6, y - 20, 12, 8, lit(rgb565(200, 190, 160)));
+          break;
+        }
         if (o.kind == OK_EXIT) {
           // a little bobbing arrow where you can leave
           int bob = (int)(sinf(tsec * 4) * 2);
@@ -291,6 +336,31 @@ void Game::drawWorld() {
         const SpriteDef &sd = SPRITES[spr];
         if (sd.w > 24 && !m.indoor) gfx.shadow(x, y - 1, sd.w / 3, 3, 70);
         gfx.sprFeet(spr, x, y, o.flip, gfx.lutWorld);
+        if (o.kind == OK_STATION) {
+          int st = o.a, h = SPRITES[spr].h;
+          if (!stationOpen(st)) {
+            // under a dust sheet: grey, with a few folds
+            gfx.sprSilhouette(spr, x - SPRITES[spr].w / 2, y - h, o.flip, rgb565(150, 146, 140), 215);
+            for (int f = 0; f < 3; f++) gfx.fill(x - SPRITES[spr].w / 2 + 6 + f * (SPRITES[spr].w / 3), y - h + 6, 1, h - 10, rgb565(110, 106, 100));
+          } else if (stationItem(st)) {
+            bool rdy = stationReady(st);
+            for (int b = 0; b < 3; b++) {
+              float t = fmodf(tsec * (st == ST_ATHANOR ? 0.5f : 0.9f) + b * 0.33f, 1.0f);
+              uint16_t c = rdy ? 0xFFE0 : st == ST_ATHANOR ? 0xFC60 : 0x87FF;
+              gfx.circle(x - 6 + b * 6, y - h - 2 - (int)(t * 14), st == ST_ATHANOR ? 1 : 2, c, 200);
+            }
+            if (rdy) bubble(x, y - h - 18, ITEMS[stationItem(st)].sprite, nullptr);
+          }
+          break;
+        }
+        if (o.kind == OK_PROP && o.a == PA_SPIRE) {
+          // the spire's focus: dark until it's woken, then it crackles, more with every rank
+          int rank = s.research[RS_SPIRE];
+          if (!rank) { gfx.sprSilhouette(spr, x - SPRITES[spr].w / 2, y - SPRITES[spr].h, false, rgb565(40, 50, 60), 120); break; }
+          gfx.glow(x, y - 26, 18 + rank * 3, 120, 230, 255, 60 + (int)(sinf(tsec * 3) * 20));
+          if (((int)(tsec * 6) % (8 - rank)) == 0) addFx(FX_BOLT_LINE, o.x, o.y - 38, 0xBFFF, nullptr, 0.12f, o.x + (int)(sinf(tsec * 17) * 14), o.y - 54);
+          break;
+        }
         if (o.kind == OK_CAULDRON && s.brewItem) {
           // bubbles while it brews, a sparkle when it's done
           for (int b = 0; b < 3; b++) {
@@ -433,8 +503,11 @@ void Game::drawWorld() {
           gfx.fill(x - 8, y + 1, 16, 2, ui::INK);
           gfx.fill(x - 8, y + 1, 16 * d.hp / (dd.hp * d.level), 2, ui::GOOD);
         }
-        // level pips
-        for (int l = 1; l < d.level; l++) gfx.fill(x - 6 + l * 4, y - SPRITES[spr].h - 4, 3, 3, ui::GOLD);
+        // level pips; a fused one gets a soft gold light instead
+        if (d.level >= GREATER_LEVEL) {
+          gfx.glow(x, y - SPRITES[spr].h / 2, SPRITES[spr].h / 2 + 10, 255, 220, 120, 45);
+          for (int l = 0; l < 3; l++) gfx.fill(x - 5 + l * 4, y - SPRITES[spr].h - 5 - (l == 1 ? 2 : 0), 3, 3, ui::GOLD);
+        } else for (int l = 1; l < d.level; l++) gfx.fill(x - 6 + l * 4, y - SPRITES[spr].h - 4, 3, 3, ui::GOLD);
         if (d.type == DF_WARD && defRt[it.i].fireT > 0) gfx.glow(x, y - SPRITES[spr].h + 4, 10, 140, 160, 255, 120);
         break;
       }
@@ -453,6 +526,8 @@ void Game::drawWorld() {
       }
     }
   }
+  // the spire's flash at the top of the tower
+  if (cur == MAP_GROUNDS && spireFlash > 0) gfx.glow(322 - cx, 50 - cy, 34, 170, 235, 255, (int)(220 * spireFlash / 0.25f));
   // ---- shots and effects ----
   for (auto &p : pr) {
     if (!p.alive) continue;
@@ -487,6 +562,20 @@ void Game::drawWorld() {
     }
   }
   // ---- light ----
+  if (inTower(cur)) {
+    // indoors: candles, the hearth, the athanor when it's lit
+    for (int k = 0; k < m.nObj; k++) {
+      Obj &o = m.objs[k];
+      if (o.hidden || o.sprite == NO_SPRITE) continue;
+      int x = o.x - cx, y = o.y - SPRITES[o.sprite].h / 2 - cy;
+      uint16_t sp = o.sprite;
+      if (sp == SPR_W_HEARTH) gfx.glow(x, y + 10, 46, 255, 150, 60, 70 + (int)(sinf(tsec * 7) * 8));
+      else if (sp == SPR_W_CANDELABRA || sp == SPR_W_LAMP_PEDESTAL || sp == SPR_W_LANTERN_POTION) gfx.glow(x, y - 8, 22, 255, 200, 110, 50);
+      else if (sp == SPR_W_ATHANOR && stationOpen(ST_ATHANOR)) gfx.glow(x, y + 12, 26, 255, 120, 40, 70 + (int)(sinf(tsec * 5) * 10));
+      else if (sp == SPR_W_SCRYING) gfx.glow(x, y - 4, 20, 190, 90, 255, 55);
+      else if (sp == SPR_W_BLUE_FIRE) gfx.glow(x, y - 6, 20, 90, 170, 255, 50);
+    }
+  }
   if (darkOutside && !m.indoor) {
     bool full = night;
     int inten = full ? 150 : 80;

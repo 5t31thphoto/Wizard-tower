@@ -6,7 +6,11 @@
 
 // MAP_AWAY is one slot shared by the places down the roads (the river, the fen) and through the portal
 // (the mid-realm): whichever you walk into is built there, so they cost no more memory however many there are.
-enum MapId : uint8_t { MAP_GROUNDS = 0, MAP_SHOP, MAP_FOREST, MAP_AWAY, MAP_COUNT };
+// 0.7.1: the tower has floors. The shop is the ground floor; the study above it, the laboratory at the top,
+// the wizard's quarters below. Stairs up are always at the back right of a room, stairs down at the back left.
+enum MapId : uint8_t { MAP_GROUNDS = 0, MAP_SHOP, MAP_FOREST, MAP_AWAY, MAP_STUDY, MAP_LAB, MAP_QUARTERS, MAP_COUNT };
+inline bool inTower(int m) { return m == MAP_SHOP || m >= MAP_STUDY; }
+inline int towerFloor(int m) { return m == MAP_QUARTERS ? -1 : m == MAP_STUDY ? 1 : m == MAP_LAB ? 2 : 0; }
 enum AwayId : uint8_t { AW_NONE = 0, AW_RIVER, AW_FEN, AW_REALM };
 enum Ground : uint8_t { G_GRASS = 0, G_GRASS_B, G_DIRT, G_SAND, G_COBBLE, G_COBBLE_B, G_FLOOR, G_WALL, G_SOIL, G_DARK,
                        G_WATER,   // river and fen pools: solid
@@ -24,8 +28,11 @@ enum ObjKind : uint8_t {
   OK_RIFT,        // the mid-realm: the way down
   OK_CACHE,       // the mid-realm: something left behind. a = opened
   OK_GLIMMER,     // the mid-realm: what you lost when you fell
-  OK_WAYSTONE     // the mid-realm: decoration at depths you can start from
+  OK_WAYSTONE,    // the mid-realm: decoration at depths you can start from
+  OK_STATION,     // 0.7.1: a piece of lab equipment: a = Station
+  OK_PROP         // 0.7.1: something in the tower that does a thing: a = PropAction
 };
+enum PropAction : uint8_t { PA_JOURNAL = 0, PA_NIGHT, PA_QUESTS, PA_KEEPSAKES, PA_ORRERY, PA_SPIRE, PA_HEARTH };
 
 #define MAX_TW 64
 #define MAX_TH 30
@@ -87,6 +94,10 @@ Spot plotPos(int i);   // top-left of a 2x2-tile garden plot
 void buildGrounds(Map &m, int plots, int logs);
 Spot logPos(int i);   // feet of spawn log i
 void buildShop(Map &m, int shelves);
+void buildStudy(Map &m);
+void buildLab(Map &m);
+void buildQuarters(Map &m);
+extern const Spot STAIRS_UP_FOOT, STAIRS_DOWN_FOOT, QUARTERS_BED;
 void buildForest(Map &m, int zonesOpen);
 // the away places (away.cpp)
 void buildRiver(Map &m);

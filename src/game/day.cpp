@@ -49,6 +49,13 @@ void Game::interact(int oi) {
     }
     case OK_DOOR: enterMap(MAP_SHOP, SHOP_DOOR.x, SHOP_DOOR.y - 12); break;
     case OK_EXIT:
+      // the tower's stairs: arrive at the foot of the stairs down (coming up), or the stairs up (coming down)
+      if (inTower(cur) && inTower(o.a) && o.a != MAP_GROUNDS) {
+        bool up = towerFloor(o.a) > towerFloor(cur);
+        if (up) enterMap(o.a, STAIRS_DOWN_FOOT.x + 8, STAIRS_DOWN_FOOT.y + 4);
+        else enterMap(o.a, STAIRS_UP_FOOT.x - 8, STAIRS_UP_FOOT.y + 4);
+        break;
+      }
       if (o.a == MAP_GROUNDS && cur == MAP_SHOP) enterMap(MAP_GROUNDS, GROUNDS_FROM_SHOP.x, GROUNDS_FROM_SHOP.y);
       else if (o.a == MAP_GROUNDS && cur == MAP_AWAY) leaveAway(false);
       else if (o.a == MAP_GROUNDS) enterMap(MAP_GROUNDS, GROUNDS_FROM_FOREST.x, GROUNDS_FROM_FOREST.y);
@@ -56,15 +63,35 @@ void Game::interact(int oi) {
       else if (o.a == MAP_FOREST) enterMap(MAP_FOREST, FOREST_ENTRY.x - 24, FOREST_ENTRY.y);
       break;
     case OK_SHELF: panel = P_SHELF; panelArg = (uint8_t)o.a; scroll = 0; break;
-    case OK_CAULDRON:
-      if (s.brewItem) {
-        if (brewReady()) collectBrew();
-        else {
-          float left = (s.brewDay - s.day) * (NIGHT_START - DAY_START) + s.brewMin - s.minute;
-          char b[48]; snprintf(b, sizeof(b), "%s brewing: %d min left.", ITEMS[s.brewItem].name, (int)left + 1);
-          toast(b, ITEMS[s.brewItem].sprite);
+    case OK_CAULDRON: useStation(ST_CAULDRON); break;
+    case OK_STATION: useStation(o.a); break;
+    case OK_PROP:
+      switch (o.a) {
+        case PA_JOURNAL: panel = P_JOURNAL; tab = 0; scroll = 0; sel = -1; break;
+        case PA_QUESTS: panel = P_JOURNAL; tab = 1; scroll = 0; sel = -1; break;
+        case PA_NIGHT: panel = P_JOURNAL; tab = 4; scroll = 0; sel = -1; break;
+        case PA_KEEPSAKES: {
+          static char b[240]; int n = snprintf(b, sizeof(b), "On the shelf:"), k = 0;
+          for (int i = 1; i < IT_COUNT; i++) if (ITEMS[i].cat == CAT_KEEP && s.inv[i]) n += snprintf(b + n, sizeof(b) - n, "%s %s", k++ ? "," : "", ITEMS[i].name);
+          if (!k) snprintf(b, sizeof(b), "An empty shelf, for now. Things worth keeping have a way of turning up in this job.");
+          else snprintf(b + n, sizeof(b) - n, ".");
+          mutter(b);
+          break;
         }
-      } else { panel = P_BREW; tab = 0; scroll = 0; sel = -1; nMix = 0; }
+        case PA_ORRERY:
+          mutter(s.research[RS_ORRERY] ? "The rings turn by themselves now, keeping time with the sky. Spells come cheaper with it watching."
+                                       : "Wyvil's armillary. The rings are seized. 'The Orrery' in the bookcase would set it turning, once I'm far enough along.");
+          break;
+        case PA_SPIRE:
+          if (s.research[RS_SPIRE]) { panel = P_SPIRE; scroll = 0; break; }
+          if (s.level + 1 >= RESEARCH[RS_SPIRE].minLevel) { mutter("The focus at the top of the tower, cold and dark. Wyvil's notes call it the spire, and say 'The Spire' in the bookcase will wake it. Then the tower itself fights."); break; }
+          mutter("The focus at the top of the tower, cold and dark. Wyvil's notes say the tower was built round it, like a lightning rod. I don't know how to wake it yet.");
+          break;
+        case PA_HEARTH:
+          mutter(s.research[RS_FAMILIAR] ? "The fire's in, and the cat's taken the warm spot. As usual." : "A good fire. The one room in the tower where nothing needs doing.");
+          break;
+      }
+      break;
       break;
     case OK_BED:
       if (s.minute < 12 * 60) toast("Too early for bed. The cauldron's still warm.");
@@ -216,29 +243,110 @@ bool Game::brewReady() const {
   return s.day > s.brewDay || (s.day == s.brewDay && s.minute >= s.brewMin);
 }
 
+// ------------------------------------------------------------------ the lab's stations
+static const char *STATION_NAME[ST_COUNT] = {"the cauldron", "the workbench", "the still", "the athanor"};
+static const char *const STATION_LOCKED[ST_COUNT] = {
+  "", "",
+  "Wyvil's old still, under a dust sheet. 'The Twin Retort' in the bookcase downstairs would tell me how to set it going again.",
+  "The athanor: a tower furnace for the slow fire. Cold for forty years. 'The Athanor' in the bookcase would tell me how to light it."};
+
+bool Game::stationOpen(int st) const {
+  if (st == ST_STILL) return s.research[RS_CAULDRON];
+  if (st == ST_ATHANOR) return s.research[RS_FURNACE];
+  return true;
+}
+int Game::stationItem(int st) const {
+  if (st == ST_CAULDRON) return s.brewItem;
+  if (st == ST_STILL || st == ST_ATHANOR) return s.away.slotItem[st - ST_STILL];
+  return 0;
+}
+bool Game::stationReady(int st) const {
+  if (st == ST_CAULDRON) return brewReady();
+  if (st != ST_STILL && st != ST_ATHANOR) return false;
+  int k = st - ST_STILL;
+  if (!s.away.slotItem[k]) return false;
+  uint8_t gone = (uint8_t)((uint8_t)s.day - s.away.slotDay8[k]);   // days since it was due to finish
+  return (gone > 0 && gone < 128) || (gone == 0 && s.minute >= s.away.slotMin[k]);
+}
+int Game::stationMinutesLeft(int st) const {
+  if (st == ST_CAULDRON) return (int)((s.brewDay - s.day) * (NIGHT_START - DAY_START) + s.brewMin - s.minute) + 1;
+  int k = st - ST_STILL;
+  int days = (int8_t)(s.away.slotDay8[k] - (uint8_t)s.day);
+  return days * (NIGHT_START - DAY_START) + s.away.slotMin[k] - (int)s.minute + 1;
+}
+// what comes out: the recipe's count, one more with the slow fire banked
+static int outCount(const Game &g, int item) {
+  for (int r = 0; r < RECIPE_COUNT; r++) if (RECIPES[r].out == item) return RECIPES[r].outN + (g.s.research[RS_ATHANOR] ? 1 : 0);
+  return 1;
+}
+void Game::stationTake(int st) {
+  int it = stationItem(st);
+  int n = st == ST_CAULDRON ? s.brewCount : outCount(*this, it);
+  addItem(it, n);
+  addFx(FX_SPARK, wiz.x, wiz.y - 40, 0xF81F);
+  plat::sound(SND_PICK);
+  if (st == ST_CAULDRON) { s.brewItem = 0; s.brewCount = 0; }
+  else s.away.slotItem[st - ST_STILL] = 0;
+}
+void Game::useStation(int st) {
+  if (!stationOpen(st)) { mutter(STATION_LOCKED[st]); return; }
+  if (stationItem(st)) {
+    if (stationReady(st)) stationTake(st);
+    else {
+      char b[56]; snprintf(b, sizeof(b), "%s: %d min left.", ITEMS[stationItem(st)].name, stationMinutesLeft(st));
+      toast(b, ITEMS[stationItem(st)].sprite);
+    }
+    return;
+  }
+  panel = P_BREW; panelArg = (uint8_t)st; tab = 0; scroll = 0; sel = -1; nMix = 0;
+}
+void Game::mutter(const char *text) {
+  memset(&dlg, 0, sizeof(dlg));
+  dlg.visitor = -1;
+  dlg.portrait = SPR_PT_WIZARD;
+  snprintf(dlg.name, sizeof(dlg.name), "(to himself)");
+  snprintf(dlg.text, sizeof(dlg.text), "%s", text);
+  dlg.nOpt = 1; snprintf(dlg.opt[0], sizeof(dlg.opt[0]), "Right."); dlg.act[0] = DA_CLOSE; dlg.optOk[0] = true;
+  panel = P_DIALOG;
+}
+
 void Game::startBrew(int r) {
   const Recipe &rc = RECIPES[r];
+  int st = rc.station;
+  if (!stationOpen(st)) { mutter(STATION_LOCKED[st]); return; }
+  if (stationItem(st)) { char b[48]; snprintf(b, sizeof(b), "Something's already in %s.", STATION_NAME[st]); toast(b); return; }
   for (int k = 0; k < 3; k++) if (rc.in[k] && have(rc.in[k]) < rc.inN[k]) { toast("Something's missing from the bench."); plat::sound(SND_FAIL); return; }
   for (int k = 0; k < 3; k++) if (rc.in[k]) takeItem(rc.in[k], rc.inN[k]);
+  if (st == ST_BENCH) {
+    // made by hand at the bench: no waiting on a fire, but it takes the wizard's own time
+    addItem(rc.out, rc.outN);
+    plat::sound(SND_PICK);
+    char b[48]; snprintf(b, sizeof(b), "Made %s.", ITEMS[rc.out].name);
+    toast(b, ITEMS[rc.out].sprite);
+    panel = P_NONE;
+    advanceClock(rc.minutes * 0.5f);
+    return;
+  }
   float dur = rc.minutes * (s.research[RS_CAULDRON] ? 0.5f : 1.0f);
-  s.brewItem = rc.out; s.brewCount = (uint8_t)(rc.outN + (s.research[RS_ATHANOR] ? 1 : 0));
   float fin = s.minute + dur;
-  s.brewDay = s.day;
-  if (fin >= NIGHT_START) { s.brewDay++; fin = DAY_START + (fin - NIGHT_START); }
-  s.brewMin = fin;
+  int day = s.day;
+  if (fin >= NIGHT_START) { day++; fin = DAY_START + (fin - NIGHT_START); }
+  if (st == ST_CAULDRON) {
+    s.brewItem = rc.out; s.brewCount = (uint8_t)(rc.outN + (s.research[RS_ATHANOR] ? 1 : 0));
+    s.brewDay = (uint16_t)day; s.brewMin = fin;
+  } else {
+    int k = st - ST_STILL;
+    s.away.slotItem[k] = rc.out; s.away.slotDay8[k] = (uint8_t)day; s.away.slotMin[k] = (uint16_t)fin;
+  }
   plat::sound(SND_BREW);
-  char b[48]; snprintf(b, sizeof(b), "Brewing %s...", ITEMS[rc.out].name);
+  static const char *VERB[ST_COUNT] = {"Brewing", "", "Distilling", "In the athanor:"};
+  char b[48]; snprintf(b, sizeof(b), "%s %s...", VERB[st], ITEMS[rc.out].name);
   toast(b, ITEMS[rc.out].sprite);
   advanceClock(5);
   panel = P_NONE;
 }
 
-void Game::collectBrew() {
-  addItem(s.brewItem, s.brewCount);
-  addFx(FX_SPARK, 262, 80, 0xF81F);
-  plat::sound(SND_PICK);
-  s.brewItem = 0; s.brewCount = 0;
-}
+void Game::collectBrew() { stationTake(ST_CAULDRON); }
 
 // mix whatever's in the pot: a recipe you don't know yet, or sludge
 int Game::experiment() {
@@ -273,15 +381,27 @@ int Game::experiment() {
       addRenown(5);
       plat::sound(SND_LEVEL);
     }
-    if (enough) startBrew(found);
-    else { toast("Written in the book. Gather enough to brew it."); panel = P_NONE; }
+    int here = panelArg < ST_COUNT ? panelArg : ST_CAULDRON;
+    if (rc.station != here) {
+      char b[150];
+      snprintf(b, sizeof(b), "%s%s isn't a thing for %s. It wants %s.%s", isNew ? "Got it! But " : "", ITEMS[rc.out].name,
+               STATION_NAME[here], STATION_NAME[rc.station], stationOpen(rc.station) ? "" : " Which I haven't got going yet.");
+      mutter(b);
+    } else if (enough) startBrew(found);
+    else { toast("Written in the book. Gather enough to make it."); panel = P_NONE; }
     nMix = 0;
     return found;
   }
   // sludge
   for (int i = 0; i < nMix; i++) takeItem(mix[i], 1);
-  s.brewItem = IT_SLUDGE; s.brewCount = 1; s.brewDay = s.day; s.brewMin = s.minute + 10;
-  if (s.brewMin >= NIGHT_START) s.brewMin = NIGHT_START - 1;
+  {
+    int here = panelArg < ST_COUNT ? panelArg : ST_CAULDRON;
+    float fin = fminf(s.minute + 10, NIGHT_START - 1);
+    if (here == ST_STILL || here == ST_ATHANOR) {
+      int k = here - ST_STILL; s.away.slotItem[k] = IT_SLUDGE; s.away.slotDay8[k] = (uint8_t)s.day; s.away.slotMin[k] = (uint16_t)fin;
+    } else if (here == ST_CAULDRON) { s.brewItem = IT_SLUDGE; s.brewCount = 1; s.brewDay = s.day; s.brewMin = fin; }
+    else addItem(IT_SLUDGE, 1);   // a botched job at the bench
+  }
   toast("It blackens. Caput mortuum: the dead head.");
   // but a failed brew still teaches something: anything in the pot that belongs in a brew you've
   // heard of (and could make now) gets marked in the grimoire, and the best lead is told
@@ -799,4 +919,61 @@ void Game::dialogAction(int act) {
       break;
     default: panel = P_NONE; break;
   }
+}
+
+// ------------------------------------------------------------------ the journal's first page
+// What to do next, worked out from the state of things and written the way the wizard would
+// write it to himself. The most pressing first.
+int Game::notesToSelf(char out[][150], int max) {
+  int n = 0;
+#define ADD(...) do { if (n < max) snprintf(out[n++], 150, __VA_ARGS__); } while (0)
+  static const char *WHERE[ST_COUNT] = {"the cauldron", "the bench", "the still", "the athanor"};
+  static const int STUDY[ST_COUNT] = {-1, -1, RS_CAULDRON, RS_FURNACE};
+  // 1. something finished upstairs
+  for (int st = 0; st < ST_COUNT; st++)
+    if (stationItem(st) && stationReady(st)) ADD("%s is done in %s, up in the lab.", ITEMS[stationItem(st)].name, WHERE[st]);
+  // 2. somebody waiting
+  if (cur != MAP_SHOP && !night) for (int i = 0; i < 6; i++) if (vis[i].active && vis[i].state == VS_WAIT) { ADD("Someone's waiting at the counter in the shop."); break; }
+  // 3. a recipe I know, for equipment I haven't got going
+  for (int st = ST_STILL; st < ST_COUNT; st++) {
+    if (stationOpen(st)) continue;
+    int known = -1, rs = STUDY[st];
+    for (int r = 0; r < RECIPE_COUNT && known < 0; r++) if (RECIPES[r].station == st && knowsRecipe(r)) known = r;
+    const ResearchDef &R = RESEARCH[rs];
+    if (known >= 0) {
+      if (s.level >= R.minLevel)
+        ADD("I know how to make %s, but it wants %s, and that's still cold. '%s' in the study's bookcase: %d gold and %d %s.",
+            ITEMS[RECIPES[known].out].name, WHERE[st], R.name, R.gold, R.itemN, ITEMS[R.item].name);
+      else ADD("%s wants %s, which I can't work yet. Wyvil's notes say I'm not ready (level %d).", ITEMS[RECIPES[known].out].name, WHERE[st], R.minLevel);
+    } else if (s.level + 1 >= R.minLevel) {
+      ADD(st == ST_STILL ? "There's a still under a dust sheet in the lab. '%s', in the bookcase, would set it going."
+                         : "The athanor in the lab has been cold for forty years. '%s', in the bookcase, says how to light it.", R.name);
+    }
+  }
+  // 4. errands with a deadline
+  int shown = 0;
+  for (int q = 1; q < QUEST_COUNT && shown < 2; q++) {
+    const QuestState &qs = s.quests[q];
+    if (qs.state != 1 || !QUESTS[q].item) continue;
+    int left = qs.due - s.day;
+    ADD("'%s': %d %s, %d day%s left. I have %d.", QUESTS[q].title, QUESTS[q].count, ITEMS[QUESTS[q].item].name, left, left == 1 ? "" : "s", have(QUESTS[q].item));
+    shown++;
+  }
+  if (s.away.jobState == 1) ADD("Ambrose wants %d %s at the ford by day %d.", s.away.jobCount, ITEMS[s.away.jobItem].name, s.away.jobDue);
+  // 5. the portal, once it's in sight
+  if (s.level >= 16 && !s.away.realmOpen) {
+    int b = 0; for (int k = 0; k < 6; k++) b += (s.away.bossesBeaten >> k) & 1;
+    ADD("The portal wants the six great creatures beaten (%d so far), a black mirror (%s), and me at level 20%s.",
+        b, have(IT_MIRROR) ? "I have one" : "not yet", s.level >= 20 ? ", which I am" : "");
+  }
+  // 6. what the next level brings
+  for (int r = 0; r < RS_COUNT; r++)
+    if (RESEARCH[r].minLevel == s.level + 1 && !s.research[r]) { ADD("At level %d, '%s' turns up in the bookcase. A recipe idea or two as well.", s.level + 1, RESEARCH[r].name); break; }
+  // 7. the house rules, for the first days or when there's nothing else to say
+  if (s.day <= 2 || n < 2) {
+    ADD("Customers come to the counter in the shop. Brewing's done two floors up, in the lab; then stock the shelves.");
+    ADD("Brews go in the cauldron. Snares, charms and wards get made by hand at the bench. Anything distilled goes through the still.");
+  }
+  return n;
+#undef ADD
 }

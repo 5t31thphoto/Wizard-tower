@@ -450,71 +450,71 @@ const char *const ITEM_NOTES[IT_COUNT] = {
 // Great Work at the top.
 const Recipe RECIPES[] = {
   // out, n, ingredients, counts, level, minutes
-  {IT_HEAL, 1, {IT_SAGE, IT_REDBERRY, 0}, {2, 1, 0}, 1, 30},                       // Vulnerary Balm
-  {IT_LANTERN, 1, {IT_PUMPKIN, IT_SAGE, 0}, {1, 1, 0}, 1, 40},                     // Smudge Lantern
-  {IT_SNARE, 1, {IT_TWIGS, IT_REDBERRY, 0}, {2, 1, 0}, 1, 20},                     // Blackthorn Snare
-  {IT_BARRICADE, 1, {IT_LOG, IT_TWIGS, 0}, {2, 1, 0}, 1, 20},                      // Rowan Palisade
-  {IT_AQUAVITAE, 1, {IT_APPLE, 0, 0}, {2, 0, 0}, 1, 30},                           // Aqua Vitae
-  {IT_WITCHBOTTLE, 1, {IT_TWIGS, IT_BONE, IT_REDBERRY}, {1, 1, 1}, 2, 30},         // Witch Bottle
-  {IT_SLEEP, 1, {IT_VIOLETCAP, IT_NIGHTBERRY, 0}, {1, 1, 0}, 2, 30},               // Dwale
-  {IT_MANA, 1, {IT_GLOWCAP, IT_MOONFLOWER, 0}, {1, 1, 0}, 2, 30},                  // Aether Tincture
-  {IT_SPOREMINE, 1, {IT_REDCAP, IT_VIOLETCAP, IT_TANCAP}, {1, 1, 1}, 2, 25},       // Puffball Censer
-  {IT_WEAPONSALVE, 1, {IT_SKULL, IT_SAGE, IT_AMBER}, {1, 1, 1}, 3, 35},            // Weapon-Salve
-  {IT_THERIAC, 1, {IT_MANDRAKE, IT_NIGHTBERRY, IT_AQUAVITAE}, {1, 1, 1}, 3, 45},  // Theriac
-  {IT_FIRERUNE, 1, {IT_EMBER, IT_AMBER, 0}, {1, 1, 0}, 3, 30},                     // Kenaz Rune
-  {IT_FIRETONIC, 1, {IT_FIREBLOOM, IT_EMBER, IT_AQUAVITAE}, {1, 1, 1}, 3, 35},     // Salamander Tincture
-  {IT_WARD, 1, {IT_QUARTZ, IT_MOONSTONE, IT_LOG}, {1, 1, 1}, 4, 45},               // Hermetic Ward
-  {IT_LUCK, 1, {IT_SUNBLOOM, IT_FEATHER, IT_QUARTZ}, {1, 1, 1}, 4, 40},            // Jovial Elixir
-  {IT_MOLY, 1, {IT_SUNBLOOM, IT_MOONFLOWER, 0}, {1, 1, 0}, 4, 35},                 // Moly
-  {IT_FROSTSHARD, 1, {IT_FROST, IT_GLOWCAP, 0}, {1, 1, 0}, 5, 35},                 // Rime Shard
-  {IT_LOVE, 1, {IT_GRAPES, IT_SUNBLOOM, IT_AMBER}, {1, 1, 1}, 5, 45},              // Philtre of Venus
-  {IT_CORPSECANDLE, 1, {IT_SKULL, IT_AMBER, IT_NIGHTBERRY}, {1, 1, 1}, 5, 40},     // Corpse Candle
-  {IT_GHOSTBREW, 1, {IT_ECTO, IT_MOONFLOWER, IT_BONE}, {1, 1, 1}, 6, 50},          // Ghostsight Collyrium
-  {IT_STARFALL, 1, {IT_STARSTONE, IT_AMETHYST, IT_FEATHER}, {1, 1, 1}, 8, 60},     // Star-Iron Sigil
-  {IT_ELIXIR, 1, {IT_MANDRAKE, IT_MOONSTONE, IT_RUBY}, {1, 1, 1}, 9, 90},          // Aurum Potabile
+  {IT_HEAL, 1, {IT_SAGE, IT_REDBERRY, 0}, {2, 1, 0}, 1, 30, ST_CAULDRON},                       // Vulnerary Balm
+  {IT_LANTERN, 1, {IT_PUMPKIN, IT_SAGE, 0}, {1, 1, 0}, 1, 40, ST_BENCH},                     // Smudge Lantern
+  {IT_SNARE, 1, {IT_TWIGS, IT_REDBERRY, 0}, {2, 1, 0}, 1, 20, ST_BENCH},                     // Blackthorn Snare
+  {IT_BARRICADE, 1, {IT_LOG, IT_TWIGS, 0}, {2, 1, 0}, 1, 20, ST_BENCH},                      // Rowan Palisade
+  {IT_AQUAVITAE, 1, {IT_APPLE, 0, 0}, {2, 0, 0}, 2, 30, ST_STILL},                           // Aqua Vitae
+  {IT_WITCHBOTTLE, 1, {IT_TWIGS, IT_BONE, IT_REDBERRY}, {1, 1, 1}, 2, 30, ST_BENCH},         // Witch Bottle
+  {IT_SLEEP, 1, {IT_VIOLETCAP, IT_NIGHTBERRY, 0}, {1, 1, 0}, 2, 30, ST_CAULDRON},               // Dwale
+  {IT_MANA, 1, {IT_GLOWCAP, IT_MOONFLOWER, 0}, {1, 1, 0}, 2, 30, ST_STILL},                  // Aether Tincture
+  {IT_SPOREMINE, 1, {IT_REDCAP, IT_VIOLETCAP, IT_TANCAP}, {1, 1, 1}, 2, 25, ST_BENCH},       // Puffball Censer
+  {IT_WEAPONSALVE, 1, {IT_SKULL, IT_SAGE, IT_AMBER}, {1, 1, 1}, 3, 35, ST_CAULDRON},            // Weapon-Salve
+  {IT_THERIAC, 1, {IT_MANDRAKE, IT_NIGHTBERRY, IT_AQUAVITAE}, {1, 1, 1}, 3, 45, ST_CAULDRON},  // Theriac
+  {IT_FIRERUNE, 1, {IT_EMBER, IT_AMBER, 0}, {1, 1, 0}, 3, 30, ST_BENCH},                     // Kenaz Rune
+  {IT_FIRETONIC, 1, {IT_FIREBLOOM, IT_EMBER, IT_AQUAVITAE}, {1, 1, 1}, 3, 35, ST_STILL},     // Salamander Tincture
+  {IT_WARD, 1, {IT_QUARTZ, IT_MOONSTONE, IT_LOG}, {1, 1, 1}, 4, 45, ST_BENCH},               // Hermetic Ward
+  {IT_LUCK, 1, {IT_SUNBLOOM, IT_FEATHER, IT_QUARTZ}, {1, 1, 1}, 4, 40, ST_CAULDRON},            // Jovial Elixir
+  {IT_MOLY, 1, {IT_SUNBLOOM, IT_MOONFLOWER, 0}, {1, 1, 0}, 4, 35, ST_CAULDRON},                 // Moly
+  {IT_FROSTSHARD, 1, {IT_FROST, IT_GLOWCAP, 0}, {1, 1, 0}, 5, 35, ST_BENCH},                 // Rime Shard
+  {IT_LOVE, 1, {IT_GRAPES, IT_SUNBLOOM, IT_AMBER}, {1, 1, 1}, 5, 45, ST_CAULDRON},              // Philtre of Venus
+  {IT_CORPSECANDLE, 1, {IT_SKULL, IT_AMBER, IT_NIGHTBERRY}, {1, 1, 1}, 5, 40, ST_BENCH},     // Corpse Candle
+  {IT_GHOSTBREW, 1, {IT_ECTO, IT_MOONFLOWER, IT_BONE}, {1, 1, 1}, 6, 50, ST_CAULDRON},          // Ghostsight Collyrium
+  {IT_STARFALL, 1, {IT_STARSTONE, IT_AMETHYST, IT_FEATHER}, {1, 1, 1}, 8, 60, ST_ATHANOR},     // Star-Iron Sigil
+  {IT_ELIXIR, 1, {IT_MANDRAKE, IT_MOONSTONE, IT_RUBY}, {1, 1, 1}, 9, 90, ST_ATHANOR},          // Aurum Potabile
   // ---- 0.5 ----
-  {IT_INK, 1, {IT_TANCAP, IT_LOG, 0}, {2, 1, 0}, 7, 30},                           // Oak-Gall Ink
-  {IT_WOLFDRAUGHT, 1, {IT_WOLFSBANE, IT_SAGE, IT_MOONFLOWER}, {1, 1, 1}, 10, 45},  // Wolfsbane Draught
-  {IT_LYCH, 1, {IT_YEW, IT_GLOWCAP, IT_BONE}, {1, 1, 1}, 11, 40},                  // Lych Lantern
-  {IT_PURGE, 1, {IT_HELLEBORE, IT_SUNBLOOM, IT_AQUAVITAE}, {1, 1, 1}, 12, 50},    // Hellebore Purge
-  {IT_SENTINEL, 1, {IT_ELFSHOT, IT_LOG, IT_QUARTZ}, {1, 1, 1}, 13, 50},             // Barrow Sentinel
-  {IT_OINTMENT, 1, {IT_NIGHTBERRY, IT_WOLFSBANE, IT_FEATHER}, {1, 1, 1}, 14, 55},  // Flying Ointment
-  {IT_MARS, 1, {IT_HORN, IT_EMBER, IT_ELFCUP}, {1, 1, 1}, 15, 55},                 // Elixir of Mars
-  {IT_MIRROR, 1, {IT_ELFSHOT, IT_MOONSTONE, IT_EYE}, {1, 1, 1}, 16, 70},          // Black Mirror
-  {IT_STONESKIN, 1, {IT_WING, IT_YEW, IT_AQUAVITAE}, {1, 1, 1}, 17, 60},          // Stoneskin Draught
-  {IT_ALKAHEST, 1, {IT_RUBY, IT_HELLEBORE, IT_AQUAVITAE}, {1, 1, 1}, 18, 80},     // Alkahest
-  {IT_REDSTONE, 1, {IT_ELIXIR, IT_STARSTONE, IT_EARTHSTAR}, {1, 1, 1}, 20, 120},  // The Red Stone
+  {IT_INK, 1, {IT_TANCAP, IT_LOG, 0}, {2, 1, 0}, 7, 30, ST_CAULDRON},                           // Oak-Gall Ink
+  {IT_WOLFDRAUGHT, 1, {IT_WOLFSBANE, IT_SAGE, IT_MOONFLOWER}, {1, 1, 1}, 10, 45, ST_CAULDRON},  // Wolfsbane Draught
+  {IT_LYCH, 1, {IT_YEW, IT_GLOWCAP, IT_BONE}, {1, 1, 1}, 11, 40, ST_BENCH},                  // Lych Lantern
+  {IT_PURGE, 1, {IT_HELLEBORE, IT_SUNBLOOM, IT_AQUAVITAE}, {1, 1, 1}, 12, 50, ST_CAULDRON},    // Hellebore Purge
+  {IT_SENTINEL, 1, {IT_ELFSHOT, IT_LOG, IT_QUARTZ}, {1, 1, 1}, 13, 50, ST_BENCH},             // Barrow Sentinel
+  {IT_OINTMENT, 1, {IT_NIGHTBERRY, IT_WOLFSBANE, IT_FEATHER}, {1, 1, 1}, 14, 55, ST_CAULDRON},  // Flying Ointment
+  {IT_MARS, 1, {IT_HORN, IT_EMBER, IT_ELFCUP}, {1, 1, 1}, 15, 55, ST_CAULDRON},                 // Elixir of Mars
+  {IT_MIRROR, 1, {IT_ELFSHOT, IT_MOONSTONE, IT_EYE}, {1, 1, 1}, 16, 70, ST_ATHANOR},          // Black Mirror
+  {IT_STONESKIN, 1, {IT_WING, IT_YEW, IT_AQUAVITAE}, {1, 1, 1}, 17, 60, ST_CAULDRON},          // Stoneskin Draught
+  {IT_ALKAHEST, 1, {IT_RUBY, IT_HELLEBORE, IT_AQUAVITAE}, {1, 1, 1}, 18, 80, ST_STILL},     // Alkahest
+  {IT_REDSTONE, 1, {IT_ELIXIR, IT_STARSTONE, IT_EARTHSTAR}, {1, 1, 1}, 20, 120, ST_ATHANOR},  // The Red Stone
   // ---- 0.6 ----
-  {IT_WILLOWDRAUGHT, 1, {IT_WILLOW, IT_MINT, IT_SAGE}, {1, 1, 1}, 4, 30},         // Willow-Bark Draught
-  {IT_HALCYON, 1, {IT_KINGFISHER, IT_PEARL, IT_AMBER}, {1, 1, 1}, 5, 40},        // Halcyon Charm
-  {IT_ROSSOLIS, 1, {IT_SUNDEW, IT_AQUAVITAE, IT_WISPLIGHT}, {1, 1, 1}, 12, 50},  // Ros Solis
+  {IT_WILLOWDRAUGHT, 1, {IT_WILLOW, IT_MINT, IT_SAGE}, {1, 1, 1}, 4, 30, ST_CAULDRON},         // Willow-Bark Draught
+  {IT_HALCYON, 1, {IT_KINGFISHER, IT_PEARL, IT_AMBER}, {1, 1, 1}, 5, 40, ST_BENCH},        // Halcyon Charm
+  {IT_ROSSOLIS, 1, {IT_SUNDEW, IT_AQUAVITAE, IT_WISPLIGHT}, {1, 1, 1}, 12, 50, ST_STILL},  // Ros Solis
   // ---- 0.7 ----
-  {IT_TRAVELSALVE, 1, {IT_MUGWORT, IT_SAGE, 0}, {2, 1, 0}, 2, 25},
-  {IT_DREAMPILLOW, 1, {IT_MUGWORT, IT_GRAPES, 0}, {1, 1, 0}, 3, 20},
-  {IT_ELDERROB, 1, {IT_ELDERBERRY, IT_MINT, 0}, {2, 1, 0}, 4, 30},
-  {IT_HAGCHARM, 1, {IT_HAGSTONE, IT_TWIGS, 0}, {1, 1, 0}, 5, 20},
-  {IT_BITTERS, 1, {IT_WORMWOOD, IT_AQUAVITAE, 0}, {2, 1, 0}, 7, 35},
-  {IT_TOOTHCHARM, 1, {IT_WOLFTOOTH, IT_AMBER, 0}, {1, 1, 0}, 7, 25},
-  {IT_POPPYSYRUP, 1, {IT_POPPY, IT_ELDERBERRY, 0}, {2, 1, 0}, 8, 40},
-  {IT_HENBANEOIL, 1, {IT_HENBANE, IT_WILLOW, 0}, {1, 1, 0}, 9, 40},
-  {IT_GLAMOUR, 1, {IT_DECEIVER, IT_MOONFLOWER, IT_GRAPES}, {1, 1, 1}, 10, 45},
-  {IT_ALLHEAL, 1, {IT_MISTLETOE, IT_SAGE, 0}, {1, 2, 0}, 11, 45},
-  {IT_FERNCHARM, 1, {IT_FERNSEED, IT_FEATHER, 0}, {1, 1, 0}, 12, 40},
-  {IT_GRUIT, 1, {IT_BOGMYRTLE, IT_MUGWORT, IT_HENBANE}, {1, 1, 1}, 12, 40},
-  {IT_REDINK, 1, {IT_DRAGONBLOOD, IT_INK, 0}, {1, 1, 0}, 13, 40},
-  {IT_WITCHPOST, 1, {IT_BOGOAK, IT_TWIGS, 0}, {1, 2, 0}, 15, 50},
-  {IT_MUMMIA, 1, {IT_GRAVELINEN, IT_BOGOAK, 0}, {2, 1, 0}, 16, 55},
-  {IT_LAUDANUM, 1, {IT_POPPY, IT_PEARL, IT_AMBER}, {2, 1, 1}, 19, 60},
-  {IT_MANTLE, 1, {IT_PELT, IT_EMBER, IT_BOGIRON}, {1, 1, 1}, 20, 60},
-  {IT_STARWORMWOOD, 1, {IT_WORMWOOD, IT_STARJELLY, IT_AQUAVITAE}, {1, 1, 1}, 21, 60},
-  {IT_CARBLAMP, 1, {IT_CARBUNCLE, IT_WISPLIGHT, IT_BELLBRONZE}, {1, 1, 1}, 22, 70},
-  {IT_STRONGBOX, 1, {IT_MIMICLOCK, IT_BOGOAK, IT_BOGIRON}, {1, 1, 1}, 23, 70},
-  {IT_TABLET, 1, {IT_EMERALD, IT_REDINK, IT_MOONSTONE}, {1, 1, 1}, 24, 80},
-  {IT_QUINTESSENCE, 1, {IT_STARJELLY, IT_MANA, IT_STARCAP}, {1, 1, 1}, 25, 80},
-  {IT_HOMUNCULUS, 1, {IT_MANDRAKE, IT_NIGHTHEART, IT_AQUAVITAE}, {1, 1, 1}, 26, 100},
-  {IT_SEAL, 1, {IT_STARSTONE, IT_CARBUNCLE, IT_REDINK}, {1, 1, 1}, 27, 90},
-  {IT_ELIXIRVITAE, 1, {IT_GOLDENBOUGH, IT_ELIXIR, IT_STARCAP}, {1, 1, 1}, 28, 120},
-  {IT_LASTLAMP, 1, {IT_CARBLAMP, IT_GOLDENBOUGH, IT_NIGHTHEART}, {1, 1, 1}, 30, 150},
+  {IT_TRAVELSALVE, 1, {IT_MUGWORT, IT_SAGE, 0}, {2, 1, 0}, 2, 25, ST_CAULDRON},
+  {IT_DREAMPILLOW, 1, {IT_MUGWORT, IT_GRAPES, 0}, {1, 1, 0}, 3, 20, ST_BENCH},
+  {IT_ELDERROB, 1, {IT_ELDERBERRY, IT_MINT, 0}, {2, 1, 0}, 4, 30, ST_CAULDRON},
+  {IT_HAGCHARM, 1, {IT_HAGSTONE, IT_TWIGS, 0}, {1, 1, 0}, 5, 20, ST_BENCH},
+  {IT_BITTERS, 1, {IT_WORMWOOD, IT_AQUAVITAE, 0}, {2, 1, 0}, 7, 35, ST_STILL},
+  {IT_TOOTHCHARM, 1, {IT_WOLFTOOTH, IT_AMBER, 0}, {1, 1, 0}, 7, 25, ST_BENCH},
+  {IT_POPPYSYRUP, 1, {IT_POPPY, IT_ELDERBERRY, 0}, {2, 1, 0}, 8, 40, ST_CAULDRON},
+  {IT_HENBANEOIL, 1, {IT_HENBANE, IT_WILLOW, 0}, {1, 1, 0}, 9, 40, ST_CAULDRON},
+  {IT_GLAMOUR, 1, {IT_DECEIVER, IT_MOONFLOWER, IT_GRAPES}, {1, 1, 1}, 10, 45, ST_CAULDRON},
+  {IT_ALLHEAL, 1, {IT_MISTLETOE, IT_SAGE, 0}, {1, 2, 0}, 11, 45, ST_CAULDRON},
+  {IT_FERNCHARM, 1, {IT_FERNSEED, IT_FEATHER, 0}, {1, 1, 0}, 12, 40, ST_BENCH},
+  {IT_GRUIT, 1, {IT_BOGMYRTLE, IT_MUGWORT, IT_HENBANE}, {1, 1, 1}, 12, 40, ST_BENCH},
+  {IT_REDINK, 1, {IT_DRAGONBLOOD, IT_INK, 0}, {1, 1, 0}, 13, 40, ST_CAULDRON},
+  {IT_WITCHPOST, 1, {IT_BOGOAK, IT_TWIGS, 0}, {1, 2, 0}, 15, 50, ST_BENCH},
+  {IT_MUMMIA, 1, {IT_GRAVELINEN, IT_BOGOAK, 0}, {2, 1, 0}, 16, 55, ST_CAULDRON},
+  {IT_LAUDANUM, 1, {IT_POPPY, IT_PEARL, IT_AMBER}, {2, 1, 1}, 19, 60, ST_STILL},
+  {IT_MANTLE, 1, {IT_PELT, IT_EMBER, IT_BOGIRON}, {1, 1, 1}, 20, 60, ST_BENCH},
+  {IT_STARWORMWOOD, 1, {IT_WORMWOOD, IT_STARJELLY, IT_AQUAVITAE}, {1, 1, 1}, 21, 60, ST_STILL},
+  {IT_CARBLAMP, 1, {IT_CARBUNCLE, IT_WISPLIGHT, IT_BELLBRONZE}, {1, 1, 1}, 22, 70, ST_BENCH},
+  {IT_STRONGBOX, 1, {IT_MIMICLOCK, IT_BOGOAK, IT_BOGIRON}, {1, 1, 1}, 23, 70, ST_BENCH},
+  {IT_TABLET, 1, {IT_EMERALD, IT_REDINK, IT_MOONSTONE}, {1, 1, 1}, 24, 80, ST_BENCH},
+  {IT_QUINTESSENCE, 1, {IT_STARJELLY, IT_MANA, IT_STARCAP}, {1, 1, 1}, 25, 80, ST_STILL},
+  {IT_HOMUNCULUS, 1, {IT_MANDRAKE, IT_NIGHTHEART, IT_AQUAVITAE}, {1, 1, 1}, 26, 100, ST_ATHANOR},
+  {IT_SEAL, 1, {IT_STARSTONE, IT_CARBUNCLE, IT_REDINK}, {1, 1, 1}, 27, 90, ST_ATHANOR},
+  {IT_ELIXIRVITAE, 1, {IT_GOLDENBOUGH, IT_ELIXIR, IT_STARCAP}, {1, 1, 1}, 28, 120, ST_ATHANOR},
+  {IT_LASTLAMP, 1, {IT_CARBLAMP, IT_GOLDENBOUGH, IT_NIGHTHEART}, {1, 1, 1}, 30, 150, ST_ATHANOR},
 };
 const int RECIPE_COUNT = sizeof(RECIPES) / sizeof(RECIPES[0]);
 
@@ -882,14 +882,28 @@ const int ENEMY_COUNT = sizeof(ENEMIES) / sizeof(ENEMIES[0]);
 
 const DefenceDef DEFENCES[DF_COUNT] = {
   // name, charm, sprite, kind, essence, hp, range, damage, rate, level, what it does
-  {"Blackthorn Snare", IT_SNARE, SPR_W_BUSH_SPIKY, DK_TRAP, 10, 0, 12, 4, 0.7f, 1, "On the path. Roots whatever steps in, and draws blood."},
+  {"Blackthorn Snare", IT_SNARE, 0xFFFF, DK_TRAP, 10, 0, 12, 4, 0.7f, 1, "On the path. Roots whatever steps in, and draws blood."},
   {"Kenaz Rune", IT_FIRERUNE, 0xFFFF, DK_TRAP, 25, 0, 30, 22, 2.4f, 2, "On the path. The torch-rune: it wakes in fire when trodden on."},
   {"Hermetic Ward", IT_WARD, SPR_W_STATUE_BLUE, DK_TOWER, 30, 0, 74, 8, 0.8f, 1, "Beside the path. A boundary herm. It strikes whatever's nearest the door."},
   {"Rime Shard", IT_FROSTSHARD, SPR_W_CRYSTAL_PURPLE, DK_TOWER, 30, 0, 48, 2, 0.5f, 3, "Beside the path. Everything near it slows to a crawl."},
-  {"Rowan Palisade", IT_BARRICADE, SPR_W_CRATE_SMALL, DK_BLOCK, 15, 90, 0, 0, 0, 1, "On the path. They go round it if they can. Rebuilt each morning."},
+  {"Rowan Palisade", IT_BARRICADE, SPR_W_PALISADE, DK_BLOCK, 15, 90, 0, 0, 0, 1, "On the path. They go round it if they can. Rebuilt each morning."},
   {"Puffball Censer", IT_SPOREMINE, SPR_W_TOADSTOOL, DK_TOWER, 35, 0, 46, 5, 3.0f, 2, "Beside the path. Breathes poison over a crowd."},
   {"Lych Lantern", IT_LYCH, SPR_W_LANTERN_JAR, DK_TOWER, 45, 0, 54, 3, 4.0f, 11, "Beside the path. Flares now and then: all near it stand stock still."},
   {"Barrow Sentinel", IT_SENTINEL, SPR_W_STATUE_PURPLE, DK_TOWER, 55, 0, 120, 40, 2.6f, 13, "Beside the path. Long reach, heavy blows, slow to reload."},
+};
+
+// three of a kind, fully raised, fused into one: stronger, wider, and one tile instead of three
+const char *const GREATER_NAME[DF_COUNT] = {"Blackthorn Tangle", "Kenaz Circle", "The Great Herm", "Rime Spire",
+                                            "Rowan Hedge", "Fairy Ring", "Lych Gate", "Barrow Captain"};
+
+// the spire's ranks: what the tower's lightning does, and what it costs to charge it further
+const SpireRank SPIRE[6] = {
+  {"", "", 0, 0, 0, 0, 0, 0, false, 0},
+  {"Spire Bolt", "Every few breaths, a bolt from the tower top at whatever's nearest the door.", 0, 0, 0, 10, 1, 4.5f, false, 1},
+  {"Forked Bolt", "The bolt forks: it leaps on to two more.", 400, IT_BELLBRONZE, 2, 12, 3, 4.0f, false, 1},
+  {"Chain Lightning", "It leaps on to five more, and comes quicker.", 800, IT_WISPLIGHT, 2, 15, 6, 3.4f, false, 1},
+  {"Thunderclap", "Everything it touches is stunned for a breath.", 1400, IT_NIGHTGLASS, 3, 20, 6, 3.2f, true, 1},
+  {"Storm Crown", "Two bolts at once, from both sides of the roof.", 2400, IT_CARBUNCLE, 1, 24, 6, 3.0f, true, 2},
 };
 
 const SpellDef SPELLS[SP_COUNT] = {
@@ -903,7 +917,7 @@ const ResearchDef RESEARCH[RS_COUNT] = {
   {"The Physic Garden", "Turn the old ground for three more plots.", 60, IT_LOG, 4, 2, 255},
   {"Cabinet of Curiosities", "Two more shelves for the shop.", 80, IT_LOG, 3, 2, 255},
   {"Ashlar Walls", "Dressed stone: the keep door takes more.", 100, IT_QUARTZ, 2, 3, 255},
-  {"The Twin Retort", "A second chamber: brews finish twice as fast.", 120, IT_AMBER, 2, 3, 255},
+  {"The Twin Retort", "Set up Wyvil's old still: distil, and brew twice as fast.", 80, IT_AMBER, 2, 2, 255},
   {"Salamander Fire", "The fire spell. Ask the salamanders nicely.", 50, IT_EMBER, 2, 1, 255},
   {"Boreas' Breath", "The north wind's spell: freezes all around you.", 120, IT_FROST, 2, 5, RS_FIREBALL},
   {"Jove's Lightning", "Lightning that leaps from creature to creature.", 200, IT_AMETHYST, 2, 6, RS_FROST},
@@ -920,7 +934,7 @@ const ResearchDef RESEARCH[RS_COUNT] = {
   {"The Barrow Road", "Open the old way west, into the barrow downs.", 300, IT_MOONSTONE, 3, 10, RS_HOLLOW},
   {"The Wardwright's Art", "Defences can be raised to a fourth level.", 350, IT_ELFSHOT, 3, 12, 255},
   {"The Ossuary", "Night creatures leave things behind twice as often.", 380, IT_SKULL, 6, 13, 255},
-  {"The Athanor", "A slow furnace: every brew makes one more.", 420, IT_EMBER, 5, 14, RS_CAULDRON},
+  {"The Slow Fire", "Bank the athanor overnight: every brew makes one more.", 420, IT_EMBER, 5, 14, RS_FURNACE},
   {"The Curtain Wall", "A second wall: the keep door takes far more.", 450, IT_ELFSHOT, 4, 15, RS_WALLS},
   {"The Star-Glass", "More mana at night, and spells cost a third less.", 520, IT_EARTHSTAR, 6, 17, RS_MANA},
   // the studies you can keep taking (cost rises each rank)
@@ -938,6 +952,9 @@ const ResearchDef RESEARCH[RS_COUNT] = {
   {"Lost Property", "Pin up the old map: realm caches give more, and more lost things.", 600, IT_OLDMAP, 1, 22, 255},
   {"The Orrery", "Brass heavens on the roof: spells cost less, mana returns faster.", 1800, IT_ARMILLARY, 1, 29, 255},
   {"Send a Fetch", "Your double minds the counter: the queue keeps its patience.", 150, IT_ECTO, 2, 5, 255},
+  {"The Athanor", "Light Wyvil's tower furnace: sigils, seals, drinkable gold.", 220, IT_EMBER, 2, 8, RS_CAULDRON},
+  {"The Spire", "Wake the focus at the top of the tower: it throws lightning.", 300, IT_STARSTONE, 1, 10, 255},
+  {"Greater Works", "Three of a kind, fully raised, fuse into one stronger work.", 350, IT_QUARTZ, 4, 11, 255},
 };
 
 int renownForLevel(int level) {

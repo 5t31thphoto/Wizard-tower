@@ -118,7 +118,8 @@ void Game::drawUi() {
     // the fetch: cast in the shop, once a day, before you go out
     if (cur == MAP_SHOP && s.research[RS_FETCH] && s.away.fetchDay != s.day + 1 && s.minute < 17 * 60 && btn(158, 210, 52, 26, "Fetch")) sendFetch();
     // where am I
-    const char *where = cur == MAP_SHOP ? "Shop" : (cur == MAP_FOREST ? "Forest" : (cur == MAP_AWAY ? "The river" : "Grounds"));
+    const char *where = cur == MAP_SHOP ? "Shop" : cur == MAP_STUDY ? "Study" : cur == MAP_LAB ? "Laboratory" : cur == MAP_QUARTERS ? "Quarters" :
+                        (cur == MAP_FOREST ? "Forest" : (cur == MAP_AWAY ? "The river" : "Grounds"));
     gfx.textShadow(4, 226, where, ui::DIM);
     if (s.tutorial && s.day == 1 && s.served == 0) {
       gfx.fillA(4, 192, 200, 30, ui::INK, 170);
@@ -147,6 +148,7 @@ void Game::drawUi() {
   switch (panel) {
     case P_BAG: panelBag(); break;
     case P_BREW: panelBrew(); break;
+    case P_SPIRE: panelSpire(); break;
     case P_SHELF: panelShelf(); break;
     case P_PLANT: panelPlant(); break;
     case P_LOG: panelLog(); break;
@@ -228,7 +230,7 @@ void Game::panelBag() {
     gfx.wrap(PX + 42, y + 16, 180, ITEMS[sel].desc, ui::TEXT, 11, 3);
     if (!night && btn(PX + PW - 76, y + 22, 64, 26, "Notes")) {
       int it = sel;
-      panel = P_JOURNAL; tab = 1; sel = it;
+      panel = P_JOURNAL; tab = 2; sel = it;
       // turn to the page it's on
       int idx = 0; for (int i = 1; i < it; i++) if (inGrimoire(i)) idx++;
       scroll = idx / 16 * 16;
@@ -292,13 +294,15 @@ bool Game::useItem(int it) {
 
 // ------------------------------------------------------------------ the cauldron
 void Game::panelBrew() {
-  title("Cauldron");
+  static const char *TITLE[ST_COUNT] = {"Cauldron", "Workbench", "The Still", "The Athanor"};
+  int st = panelArg < ST_COUNT ? panelArg : ST_CAULDRON;
+  title(TITLE[st]);
   if (closeBox(*this)) { panel = P_NONE; return; }
   if (btn(PX + 92, PY + 2, 70, 18, "Recipes", true, tab == 0)) { tab = 0; scroll = 0; }
   if (btn(PX + 166, PY + 2, 80, 18, "Experiment", true, tab == 1)) { tab = 1; scroll = 0; nMix = 0; }
   if (tab == 0) {
-    int list[32], n = 0;
-    for (int r = 0; r < RECIPE_COUNT; r++) if (knowsRecipe(r)) list[n++] = r;
+    int list[RECIPE_COUNT], n = 0, elsewhere = 0;
+    for (int r = 0; r < RECIPE_COUNT; r++) if (knowsRecipe(r)) { if (RECIPES[r].station == st) list[n++] = r; else elsewhere++; }
     for (int k = 0; k < 4; k++) {
       int li = scroll + k;
       if (li >= n) break;
@@ -318,16 +322,22 @@ void Game::panelBrew() {
         gfx.text(ix + 17, y + 21, b, ok ? ui::GOOD : ui::BAD);
         ix += 18 + gfx.textW(b) + 8;
       }
-      char t[16]; snprintf(t, sizeof(t), "%dm", (int)(rc.minutes * (s.research[RS_CAULDRON] ? 0.5f : 1)));
+      char t[16];
+      if (st == ST_BENCH) snprintf(t, sizeof(t), "%dm", (int)(rc.minutes * 0.5f));
+      else snprintf(t, sizeof(t), "%dm", (int)(rc.minutes * (s.research[RS_CAULDRON] ? 0.5f : 1)));
       gfx.text(PX + PW - 100, y + 3, t, ui::DIM);
-      if (btn(PX + PW - 70, y + 6, 58, 24, "Brew", can)) { startBrew(list[li]); return; }
+      if (btn(PX + PW - 70, y + 6, 58, 24, st == ST_BENCH ? "Make" : st == ST_STILL ? "Distil" : st == ST_ATHANOR ? "Fire" : "Brew", can)) { startBrew(list[li]); return; }
     }
     pager(*this, PX + 10, PY + 188, scroll, 4, n);
-    char b[32]; snprintf(b, sizeof(b), "%d of %d recipes known", n, RECIPE_COUNT);
-    gfx.text(PX + 130, PY + 194, b, ui::DIM);
+    char b[40];
+    if (!n) gfx.wrap(PX + 14, PY + 40, PW - 28, st == ST_BENCH ? "Nothing to make here yet. Snares, charms and the like get made at this bench." : "Nothing I know is made here yet. Experiments might turn something up.", ui::DIM, 11, 3);
+    snprintf(b, sizeof(b), "%d here, %d made elsewhere", n, elsewhere);
+    gfx.text(PX + 120, PY + 194, b, ui::DIM);
   } else {
     // three slots, the ingredients below
-    gfx.text(PX + 12, PY + 28, "Two or three things in the pot. See what comes of it.", ui::DIM);
+    static const char *TRY[ST_COUNT] = {"Two or three things in the pot. See what comes of it.", "Two or three things on the bench. See what they make.",
+                                        "Two or three things through the still.", "Two or three things into the slow fire."};
+    gfx.text(PX + 12, PY + 28, TRY[st], ui::DIM);
     for (int q = 0; q < 3; q++) {
       int x = PX + 12 + q * 40, y = PY + 44;
       gfx.fill(x, y, 34, 30, ui::INK);
@@ -504,10 +514,18 @@ void Game::panelResearch() {
 void Game::panelJournal() {
   title("Journal");
   if (closeBox(*this)) { panel = P_NONE; return; }
-  static const char *TABS[] = {"Quests", "Grimoire", "Folk", "Night"};
-  for (int t = 0; t < 4; t++) if (btn(PX + 66 + t * 54, PY + 2, 52, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
+  static const char *TABS[] = {"Notes", "Quests", "Grimoire", "Folk", "Night"};
+  for (int t = 0; t < 5; t++) if (btn(PX + 58 + t * 48, PY + 2, 47, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
   char b[96];
   if (tab == 0) {
+    // the wizard's notes to himself: what to do next, worked out from where he is
+    static char notes[6][150];
+    int n = notesToSelf(notes, 6), y = PY + 28;
+    for (int k = 0; k < n && y < PY + 196; k++) {
+      gfx.fill(PX + 12, y + 4, 3, 3, ui::GOLD);
+      y += 2 + gfx.wrap(PX + 20, y, PW - 32, notes[k], ui::TEXT, 11, 4) * 11 + 4;
+    }
+  } else if (tab == 1) {
     int y = PY + 26, shown = 0;
     if (s.away.jobState == 1) {
       shown++;
@@ -538,7 +556,7 @@ void Game::panelJournal() {
     if (!shown) gfx.wrap(PX + 12, PY + 30, PW - 24, "No quests yet. Some visitors have favours to ask; keep the shop open and they'll come.", ui::DIM);
     snprintf(b, sizeof(b), "Served %d   Nights held %d   Creatures beaten %d", s.served, s.nights, s.kills);
     gfx.text(PX + 12, PY + 198, b, ui::DIM);
-  } else if (tab == 1) {
+  } else if (tab == 2) {
     // the grimoire: everything you've come across, with the wizard's notes in plain words
     uint8_t list[IT_COUNT]; int n = 0;
     for (int i = 1; i < IT_COUNT; i++) if (inGrimoire(i)) list[n++] = (uint8_t)i;
@@ -585,7 +603,7 @@ void Game::panelJournal() {
     pager(*this, PX + 10, PY + 186, scroll, 16, n);
     snprintf(b, sizeof(b), "%d entries", n);
     gfx.text(PX + 130, PY + 192, b, ui::DIM);
-  } else if (tab == 2) {
+  } else if (tab == 3) {
     int met = 0;
     for (int v = 0; v < VISITOR_COUNT; v++) if (metVisitor(v)) met++;
     // portraits, 8 x 2 per page
@@ -690,7 +708,7 @@ void Game::panelSummary() {
   if (!n) gfx.text(98, 124, "nothing this time", ui::DIM);
   if (btn(100, 186, 120, 28, realm ? "Onward" : "Good morning") || in.btnB) {
     panel = P_NONE;
-    if (!realm) { enterMap(MAP_SHOP, SHOP_BED.x + 24, SHOP_BED.y); startDay(false); }
+    if (!realm) { enterMap(MAP_QUARTERS, QUARTERS_BED.x, QUARTERS_BED.y); startDay(false); }
     summaryKind = 0;
   }
 }
@@ -733,7 +751,9 @@ static void essenceIcon(int x, int y) { gfx.fill(x + 2, y, 3, 10, 0xC41F); gfx.f
 
 static bool towerUnlocked(const Game &g, int t) { return g.s.level >= DEFENCES[t].minLevel || g.have(DEFENCES[t].item) > 0; }
 
+void snareMark(int cx, int cy, int r, bool hot);   // draw.cpp
 static void defIcon(int t, int x, int y, int w, int h) {
+  if (t == DF_SNARE) { snareMark(x + w / 2, y + h / 2, 8, false); return; }
   if (DEFENCES[t].sprite == 0xFFFF) {
     // the fire rune is drawn, not a sprite
     int cx = x + w / 2, cy = y + h / 2;
@@ -871,18 +891,25 @@ void Game::panelTower() {
   gfx.panel(4, y0, 312, 108);
   defIcon(d.type, 12, y0 + 8, 34, 40);
   char b[96];
-  gfx.textShadow(54, y0 + 6, dd.name, ui::GOLD);
-  for (int k = 0; k < defMaxLevel(); k++) {
-    int sx = 54 + gfx.textW(dd.name) + 8 + k * 10;
+  bool greater = d.level >= GREATER_LEVEL;
+  const char *nm = greater ? GREATER_NAME[d.type] : dd.name;
+  gfx.textShadow(54, y0 + 6, nm, ui::GOLD);
+  if (!greater) for (int k = 0; k < defMaxLevel(); k++) {
+    int sx = 54 + gfx.textW(nm) + 8 + k * 10;
     gfx.fill(sx, y0 + 8, 7, 7, k < d.level ? ui::GOLD : 0x4208);
   }
-  gfx.wrap(54, y0 + 20, 254, dd.desc, ui::TEXT, 11, 2);
-  float mul = 1.0f + 0.6f * (d.level - 1);
-  if (dd.kind == DK_BLOCK) snprintf(b, sizeof(b), "Strength %d/%d", d.hp, dd.hp * d.level);
-  else snprintf(b, sizeof(b), "Hits %d   Reach %d   Every %.1fs", (int)(dd.dmg * mul + 0.5f), (int)defRange(d), dd.rate * (1.0f - 0.15f * (d.level - 1)));
+  gfx.wrap(54, y0 + 20, 254, greater ? "Three fused into one: it hits far harder and reaches further, and takes a single spot." : dd.desc, ui::TEXT, 11, 2);
+  float mul = greater ? 6.0f : 1.0f + 0.6f * (d.level - 1);
+  int maxHp = greater ? dd.hp * 6 : dd.hp * d.level;
+  if (dd.kind == DK_BLOCK) snprintf(b, sizeof(b), "Strength %d/%d", d.hp, maxHp);
+  else snprintf(b, sizeof(b), "Hits %d   Reach %d   Every %.1fs", (int)(dd.dmg * mul + 0.5f), (int)defRange(d), dd.rate * (greater ? 0.45f : 1.0f - 0.15f * (d.level - 1)));
   gfx.text(54, y0 + 44, b, ui::DIM);
-  int c = upgradeCost(selDef);
-  if (c) {
+  int c = upgradeCost(selDef), parts[2];
+  if (!c && !greater && mergePartners(selDef, parts)) {
+    if (btn(12, y0 + 70, 110, 30, "Fuse three", true, true)) mergeDefence(selDef);
+  } else if (!c && !greater && s.research[RS_GREATER] && d.level == defMaxLevel()) {
+    gfx.wrap(14, y0 + 72, 108, "Two more like it, fully raised, and they'd fuse.", ui::DIM, 10, 3);
+  } else if (c) {
     if (night) snprintf(b, sizeof(b), "Upgrade %d", c);
     else snprintf(b, sizeof(b), "Upgrade %dg", c * 2);
     bool can = night ? essence >= c : (int)s.gold >= c * 2;
@@ -891,6 +918,39 @@ void Game::panelTower() {
   const char *rm = night ? "Remove (refund)" : "Take back";
   if (btn(128, y0 + 70, 112, 30, rm)) { removeDefence(selDef); panel = P_NONE; selDef = -1; return; }
   if (btn(246, y0 + 70, 62, 30, "Close")) { panel = P_NONE; selDef = -1; }
+}
+
+// ------------------------------------------------------------------ the spire's focus, in the lab
+void Game::panelSpire() {
+  title("The Spire");
+  if (closeBox(*this)) { panel = P_NONE; return; }
+  int rank = clampi(s.research[RS_SPIRE], 0, 5);
+  char b[96];
+  int y = PY + 28;
+  for (int r = 1; r <= 5; r++) {
+    const SpireRank &R = SPIRE[r];
+    bool have_ = r <= rank, next = r == rank + 1;
+    gfx.fill(PX + 8, y, PW - 16, 30, have_ ? ui::PANEL2 : 0x2104);
+    gfx.fill(PX + 12, y + 4, 6, 22, have_ ? 0x87FF : 0x4208);
+    gfx.textShadow(PX + 24, y + 3, R.name, have_ ? ui::GOLD : ui::DIM);
+    gfx.wrap(PX + 24, y + 15, PW - 120, R.desc, have_ ? ui::TEXT : ui::DIM, 10, 1);
+    if (next) {
+      bool lvl = s.level >= R.minLevel, can = lvl && (int)s.gold >= R.gold && have(R.item) >= R.itemN;
+      if (!lvl) { snprintf(b, sizeof(b), "Level %d", R.minLevel); gfx.text(PX + PW - 84, y + 10, b, ui::DIM); }
+      else {
+        snprintf(b, sizeof(b), "%dg %dx", R.gold, R.itemN);
+        gfx.text(PX + PW - 150, y + 4, b, can ? ui::GOLD : ui::BAD);
+        gfx.sprBox(ITEMS[R.item].sprite, PX + PW - 150 + gfx.textW(b) + 2, y + 1, 12, 12);
+        if (btn(PX + PW - 76, y + 3, 64, 24, "Charge", can)) {
+          addGold(-(int)R.gold); takeItem(R.item, R.itemN);
+          s.research[RS_SPIRE] = (uint8_t)(rank + 1);
+          snprintf(b, sizeof(b), "The spire: %s", R.name); toast(b);
+          plat::sound(SND_LEVEL);
+        }
+      }
+    }
+    y += 33;
+  }
 }
 
 // ------------------------------------------------------------------ the market stall

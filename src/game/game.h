@@ -41,6 +41,10 @@ struct AwayState {
   uint8_t nodeReady[16];                               // the river's and fen's finds: day (low byte) they're back
   uint8_t fenOpen, jobDay8, ferryDay8, flags;          // flags bit 0 (0.7): the Last Lamp is lit
   uint16_t fetchDay;                                   // 0.7: the day the fetch was last sent (day + 1; 0 = never)
+  // 0.7.1: the still and the athanor work alongside the cauldron. Each: what's in it, and when it's done
+  // (day, low 8 bits; minute of the day). The count is worked out again when it's taken out.
+  uint8_t slotItem[2], slotDay8[2];
+  uint16_t slotMin[2];
 };
 static_assert(sizeof(AwayState) <= 64, "away state must fit the old spare room");
 struct Save {
@@ -121,7 +125,7 @@ struct WavePlan { uint8_t type[2], n[2], lane[2], left[2]; bool boss; };
 struct Toast { char txt[64]; uint16_t icon; float t; };
 
 enum PanelId : uint8_t { P_NONE = 0, P_TITLE, P_BAG, P_BREW, P_SHELF, P_PLANT, P_RESEARCH, P_JOURNAL, P_DIALOG,
-                         P_SUMMARY, P_CONFIRM, P_ITEM, P_PICK, P_TOWER, P_MARKET, P_LOG, P_BARTER, P_REALM };
+                         P_SUMMARY, P_CONFIRM, P_ITEM, P_PICK, P_TOWER, P_MARKET, P_LOG, P_BARTER, P_REALM, P_SPIRE };
 enum DlgAct : uint8_t { DA_CLOSE = 0, DA_SELL, DA_REFUSE, DA_GIVE, DA_SORRY, DA_ACCEPT, DA_DECLINE, DA_HANDOVER,
                         DA_NOTYET, DA_BUY_SEEDS, DA_BUY_LANTERNS, DA_LETTER, DA_SLEEP, DA_NEXT,
                         DA_BARTER, DA_RUMOUR, DA_WORK, DA_JOB_TAKE, DA_JOB_GIVE, DA_NPC_BACK };
@@ -283,6 +287,18 @@ class Game {
   void startBrew(int recipe);
   void collectBrew();
   bool brewReady() const;
+  // 0.7.1: the lab's stations (ST_*). The cauldron uses the old brew fields; the still and athanor their own
+  bool stationOpen(int st) const;
+  int stationItem(int st) const;
+  bool stationReady(int st) const;
+  int stationMinutesLeft(int st) const;
+  void stationTake(int st);
+  void useStation(int st);
+  void mutter(const char *text);
+  void catchUp();
+  void panelSpire();        // the wizard talking to himself, in the dialog box
+  int notesToSelf(char out[][150], int max);   // the journal's first page: what to do next, in his own words
+  bool readyTold[ST_COUNT] = {};
   int experiment();
   void stockShelf(int shelf, int item);
   void study(int r);
@@ -295,6 +311,10 @@ class Game {
   bool canPlace(int type, int tx, int ty, const char **why = nullptr) const;
   int defAt(int tx, int ty) const;
   int upgradeCost(int d) const;
+  int mergePartners(int d, int out[2]) const;
+  void mergeDefence(int d);
+  void updateSpire(float dt);
+  float spireT = 2, spireFlash = 0; int spireLast = -1;
   bool upgradeDefence(int d, bool withGold);
   void removeDefence(int d);
   float defRange(const DefState &d) const;
