@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }   # the branch as it is now, after drop_zip's commit, not the pushed one
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -38,8 +39,8 @@ jobs:
           cp website/manifest.json site/manifest.json
           cp website/firmware/wizards-keep-merged.bin site/firmware/wizards-keep-merged.bin
           cp README.md site/README.md
-          mkdir -p site/sd
-          (cd sd && zip -r -X ../site/sd/wizards-keep-sd-card.zip wizkeep)
+          mkdir -p site/sd/wizkeep
+          cp sd/wizkeep/sprites.z site/sd/wizkeep/sprites.z
       - uses: actions/upload-artifact@v4
         with:
           name: wizards-keep-firmware
