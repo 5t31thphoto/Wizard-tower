@@ -512,10 +512,11 @@ void Game::panelResearch() {
 
 // ------------------------------------------------------------------ the journal
 void Game::panelJournal() {
-  title("Journal");
+  title("");   // the tabs are the title: five of them don't leave room for the word "Journal" too
   if (closeBox(*this)) { panel = P_NONE; return; }
   static const char *TABS[] = {"Notes", "Quests", "Grimoire", "Folk", "Night"};
-  for (int t = 0; t < 5; t++) if (btn(PX + 58 + t * 48, PY + 2, 47, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
+  int tw = (PW - 34) / 5;
+  for (int t = 0; t < 5; t++) if (btn(PX + 4 + t * tw, PY + 2, tw - 2, 18, TABS[t], true, tab == t)) { tab = t; scroll = 0; sel = -1; }
   char b[96];
   if (tab == 0) {
     // the wizard's notes to himself: what to do next, worked out from where he is
@@ -731,13 +732,21 @@ void Game::titleArt() {
   gfx.fillA(0, 0, SCR_W, 70, ui::INK, 140);
   gfx.textCenter(SCR_W / 2, 12, "Wizard's Keep", ui::GOLD, 3);
   gfx.textCenter(SCR_W / 2, 50, "potions by day, defences by night", 0xC69F);
+  gfx.text(SCR_W - 6 - gfx.textW(WK_VERSION), SCR_H - 12, WK_VERSION, ui::DIM);
 }
 
 void Game::panelTitle() {
   titleArt();
   if (hasSave) {
     char b[48]; snprintf(b, sizeof(b), "Continue - day %d", s.day);
-    if (btn(80, 150, 160, 30, b, true, true)) { panel = P_NONE; enterMap(MAP_SHOP, SHOP_SERVE.x, SHOP_SERVE.y); setLighting(); }
+    if (btn(80, 150, 160, 30, b, true, true)) {
+      panel = P_NONE; enterMap(MAP_SHOP, SHOP_SERVE.x, SHOP_SERVE.y); setLighting();
+      // first time on this build: the wizard notices what's changed about the place
+      if (s.away.seenBuild < WK_BUILD) {
+        s.away.seenBuild = WK_BUILD;
+        mutter("Funny. There are stairs at the back I never paid attention to. A study and a laboratory up top, my bed down below, and dust sheets over half the lab. I'd best read my notes.");
+      }
+    }
     if (btn(80, 188, 160, 28, "New game")) openConfirm("Start over? Your current keep will be lost.", 2);
   } else {
     if (btn(80, 160, 160, 34, "Begin", true, true)) { newGame(); panel = P_NONE; }

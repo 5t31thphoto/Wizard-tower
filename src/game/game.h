@@ -29,6 +29,10 @@ struct QuestState { uint8_t state, giver; uint16_t due; };  // 0 none, 1 active,
 struct LogState { uint8_t crop, pad; uint16_t readyDay; };   // crop: LOG_CROPS index, 255 = bare log
 // 0.6. Lives in what was the spare room at the end of the 0.5 save, so 0.5 saves load as they are
 // (all zero = nothing done yet; init is set the first time it's looked at).
+// which build this is: shown on the title screen, so you can tell what's on the device
+#define WK_VERSION "0.7.1d"
+#define WK_BUILD 71
+
 int summonFor(int def);   // what a summoner calls up (away.cpp)
 
 struct AwayState {
@@ -45,6 +49,7 @@ struct AwayState {
   // (day, low 8 bits; minute of the day). The count is worked out again when it's taken out.
   uint8_t slotItem[2], slotDay8[2];
   uint16_t slotMin[2];
+  uint8_t seenBuild;                                   // 0.7.1: the last build this save was played on (WK_BUILD)
 };
 static_assert(sizeof(AwayState) <= 64, "away state must fit the old spare room");
 struct Save {

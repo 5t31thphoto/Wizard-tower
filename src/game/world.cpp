@@ -352,7 +352,6 @@ void buildStudy(Map &m) {
   { Obj &o = m.add(SPR_W_DESK_BOOK, 160, 160, OK_PROP, -1, -1, 1, -1); o.a = PA_JOURNAL; }
   { Obj &o = m.add(SPR_W_SCRYING, 262, 176, OK_PROP, 0, -1, 0, -1); o.a = PA_NIGHT; }
   m.add(SPR_W_ARMCHAIR, 70, 184, OK_DECOR, 0, -1, 0, -1);
-  m.add(SPR_W_LAMP_PEDESTAL, 112, 150, OK_DECOR, 0, -1, 0, -1);
   m.add(SPR_W_POTTED_PLANT, 300, 232);
   m.add(SPR_W_CANDELABRA, 30, 232, OK_DECOR, 0, -1, 0, -1);
   m.rebuildSolid();
@@ -370,8 +369,8 @@ void buildLab(Map &m) {
   { Obj &o = m.add(SPR_W_WORKBENCH, 84, 176, OK_STATION, -1, -1, 1, -1); o.a = ST_BENCH; }
   { Obj &o = m.add(SPR_W_STILL_BENCH, 236, 176, OK_STATION, -1, -1, 1, -1); o.a = ST_STILL; }
   { Obj &o = m.add(SPR_W_SPIRE_FOCUS, 160, 226, OK_PROP, 0, -1, 0, -1); o.a = PA_SPIRE; }
-  m.add(SPR_W_CRYSTAL_PILLAR, 300, 214, OK_DECOR, 0, -1, 0, -1);
-  m.add(SPR_W_BLUE_FIRE, 24, 214, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_CHEST_IRON, 298, 226, OK_DECOR, 0, -1, 0, -1);
+  m.add(SPR_W_PLANTER, 26, 222, OK_DECOR, 0, -1, 0, -1);
   m.rebuildSolid();
 }
 
@@ -389,7 +388,6 @@ void buildQuarters(Map &m) {
   m.add(SPR_W_CHEST_IRON, 296, 232, OK_DECOR, 0, -1, 0, -1);
   m.add(SPR_W_PLANTER, 300, 150, OK_DECOR, 0, -1, 0, -1);
   m.add(SPR_W_CANDELABRA, 128, 100, OK_DECOR, 0, -1, 0, -1);
-  m.add(SPR_W_LANTERN_POTION, 140, 236);
   m.rebuildSolid();
 }
 

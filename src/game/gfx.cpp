@@ -25,6 +25,10 @@ void Gfx::setLight(float tr, float tg, float tb, float bright, float sat) {
     float l = 0.3f * r + 0.59f * g + 0.11f * b;
     r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
     lutWorld[i] = rgb565(clampi((int)(r * tr * bright), 0, 255), clampi((int)(g * tg * bright), 0, 255), clampi((int)(b * tb * bright), 0, 255));
+    // scenery: pulled toward its own grey and down a touch, so what you can use stands out from what you can't
+    float k = 0.84f, d = 0.58f;
+    float br = l + (r - l) * d, bg = l + (g - l) * d, bb = l + (b - l) * d;
+    lutBack[i] = rgb565(clampi((int)(br * tr * bright * k), 0, 255), clampi((int)(bg * tg * bright * k), 0, 255), clampi((int)(bb * tb * bright * k), 0, 255));
   }
 }
 

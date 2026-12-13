@@ -47,6 +47,24 @@ The night
 - Traps look like traps: the snare is a loop of blackthorn laid flat on the path, not a bush;
   the palisade is a stake fence, not a crate.
 
+Scenery and the website (0.7.1d)
+- In the tower, things you can't use are drawn as scenery: a little darker and greyer than the
+  things you can (the shelves, counter, bookcase, desk, crystal, lab equipment, spire focus,
+  hearth, bed, keepsake shelf, stairs). Scenery no longer gets a light halo; only the hearth,
+  a lit athanor and the scrying crystal glow. The glowing blue fire and crystal pillar in the
+  lab and the lamp in the study are gone, swapped for plainer things.
+- The journal's tabs no longer run over the word "Journal" (the five tabs are the title now).
+- The website has new screenshots from this build (the shop, a tier 8 visitor, the study, the
+  lab, the notes page, the quarters, the grounds, the woods, the fen, the Mid-Realm, a night with
+  a fused ward and the spire), and the wizard's own portrait in place of the emoji crest.
+  tools/website/make_shots.py takes them; build_site.py puts them in the page.
+
+Which build is this? (0.7.1c)
+- The title screen shows the version in the bottom right corner.
+- The first time an old save is continued on this build, the wizard notices the stairs and the
+  dust sheets and says to read his notes.
+- Notes now point at the spawn logs if you haven't studied them, or at a bare log if you have.
+
 Old saves catch up (0.7.1b)
 - The first time a save from before 0.7 is loaded, it learns every 0.7 recipe at or below its
   level (the level-ups it had already passed), and if it already knew a still or athanor recipe,

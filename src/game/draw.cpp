@@ -211,7 +211,8 @@ void Game::drawWorld() {
   for (int k = 0; k < m.nObj; k++) {
     Obj &o = m.objs[k];
     if (o.hidden || o.sprite == NO_SPRITE || !isFlat(o.sprite)) continue;
-    gfx.sprFeet(o.sprite, o.x - cx, o.y - cy, o.flip, gfx.lutWorld);
+    bool scenery = inTower(cur) && o.sprite != SPR_W_STAIRS_DOWN;   // rugs are floor; the stairs are a way out
+    gfx.sprFeet(o.sprite, o.x - cx, o.y - cy, o.flip, scenery ? gfx.lutBack : gfx.lutWorld);
   }
   // the tap marker
   if (markerT > 0) {
@@ -335,7 +336,8 @@ void Game::drawWorld() {
         }
         const SpriteDef &sd = SPRITES[spr];
         if (sd.w > 24 && !m.indoor) gfx.shadow(x, y - 1, sd.w / 3, 3, 70);
-        gfx.sprFeet(spr, x, y, o.flip, gfx.lutWorld);
+        // in the tower, anything you can't use is drawn as scenery: dimmer and greyer than the things you can
+        gfx.sprFeet(spr, x, y, o.flip, inTower(cur) && o.kind == OK_DECOR && spr != SPR_W_STAIRS_UP ? gfx.lutBack : gfx.lutWorld);
         if (o.kind == OK_STATION) {
           int st = o.a, h = SPRITES[spr].h;
           if (!stationOpen(st)) {
@@ -570,10 +572,8 @@ void Game::drawWorld() {
       int x = o.x - cx, y = o.y - SPRITES[o.sprite].h / 2 - cy;
       uint16_t sp = o.sprite;
       if (sp == SPR_W_HEARTH) gfx.glow(x, y + 10, 46, 255, 150, 60, 70 + (int)(sinf(tsec * 7) * 8));
-      else if (sp == SPR_W_CANDELABRA || sp == SPR_W_LAMP_PEDESTAL || sp == SPR_W_LANTERN_POTION) gfx.glow(x, y - 8, 22, 255, 200, 110, 50);
       else if (sp == SPR_W_ATHANOR && stationOpen(ST_ATHANOR)) gfx.glow(x, y + 12, 26, 255, 120, 40, 70 + (int)(sinf(tsec * 5) * 10));
       else if (sp == SPR_W_SCRYING) gfx.glow(x, y - 4, 20, 190, 90, 255, 55);
-      else if (sp == SPR_W_BLUE_FIRE) gfx.glow(x, y - 6, 20, 90, 170, 255, 50);
     }
   }
   if (darkOutside && !m.indoor) {

@@ -1,6 +1,6 @@
 {
   "name": "Wizard's Keep",
-  "version": "0.7.1",
+  "version": "0.7.1d",
   "new_install_prompt_erase": true,
   "builds": [
     {

@@ -72,6 +72,7 @@ void Game::newGame() {
   for (int i = 0; i < MAX_PLOTS; i++) s.plots[i].crop = 255;
   for (int i = 0; i < MAX_LOGS; i++) s.logs[i].crop = 255;
   s.away.init = 1; s.away.flags |= 2;   // a new game has nothing to catch up on
+  s.away.seenBuild = WK_BUILD;
   for (int i = 0; i < 6; i++) s.shelves[i].item = 0;
   // what the wizard starts with
   s.inv[IT_TWIGS] = 4; s.inv[IT_LOG] = 2; s.inv[IT_SAGE] = 3; s.inv[IT_REDBERRY] = 2; s.inv[IT_APPLE] = 2;

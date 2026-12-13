@@ -15,6 +15,7 @@ class Gfx {
  public:
   uint16_t *fb = nullptr;
   uint16_t lutWorld[256], lutUi[256];
+  uint16_t lutBack[256];   // the same light, dimmer and greyer: for things that are only scenery (0.7.1)
   int cx0 = 0, cy0 = 0, cx1 = SCR_W, cy1 = SCR_H;   // clip
 
   void init(uint16_t *frame);

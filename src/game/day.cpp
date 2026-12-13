@@ -950,6 +950,13 @@ int Game::notesToSelf(char out[][150], int max) {
                          : "The athanor in the lab has been cold for forty years. '%s', in the bookcase, says how to light it.", R.name);
     }
   }
+  // 3b. mushrooms: the wood is stingy with them, the logs aren't
+  if (!s.research[RS_LOGS] && s.level >= RESEARCH[RS_LOGS].minLevel)
+    ADD("The wood won't give me mushrooms when I want them. 'The Spawn Logs', in the bookcase: logs by the garden that fruit every few days, from any mushroom I rub in.");
+  else if (s.research[RS_LOGS]) {
+    bool bare = false; for (int i = 0; i < MAX_LOGS; i++) if (s.logs[i].crop == 255 && (i < 3 || s.research[RS_CELLAR])) bare = true;
+    if (bare) ADD("There's a bare spawn log by the garden. Rub a mushroom into it and it'll fruit from then on. Hopwick sells some.");
+  }
   // 4. errands with a deadline
   int shown = 0;
   for (int q = 1; q < QUEST_COUNT && shown < 2; q++) {
